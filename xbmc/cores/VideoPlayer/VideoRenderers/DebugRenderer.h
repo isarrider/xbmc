@@ -21,6 +21,7 @@
 #include <chrono>
 #include <memory>
 #include <string>
+#include <vector>
 
 class CDebugRenderer
 {
@@ -49,12 +50,21 @@ protected:
     void CreateSubtitlesStyle();
     //! The style is created again from the settings when the overlay is next shown
     void ResetStyle() { m_debugOverlayStyle.reset(); }
+    //! Lay out the text again with the next Render(), because it changed
+    void SetTextChanged() { m_textChanged = true; }
+    //! Free the laid out text, e.g. when the overlay is closed
+    void ResetText();
 
   private:
     // Implementation of Observer
     void Notify(const Observable& obs, const ObservableMessage msg) override{};
 
     std::shared_ptr<struct KODI::SUBTITLES::STYLE::style> m_debugOverlayStyle;
+
+    //! The text as libass last laid it out, drawn again until the text or the frame changes
+    std::shared_ptr<OVERLAY::COverlay> m_text;
+    KODI::SUBTITLES::STYLE::renderOpts m_textOpts{};
+    bool m_textChanged{true};
   };
 
   CRenderer m_overlayRenderer;
@@ -70,8 +80,11 @@ protected:
 private:
   //! The CPU and frame time graphics, stacked in the configured corner
   void RenderGraphics(const CRect& view);
+  //! Give libass the lines, unless they are the ones it already has
+  void SetLines(std::vector<std::string> lines);
 
   CSubtitlesAdapter* m_adapter{nullptr};
   std::atomic_bool m_isInitialized{false};
   std::shared_ptr<CDVDOverlay> m_overlay;
+  std::vector<std::string> m_lines;
 };

@@ -81,7 +81,9 @@ void CDebugRenderer::Dispose()
   m_systemInfo.Reset();
   m_overlayRenderer.Flush();
   m_overlayRenderer.ResetStyle();
+  m_overlayRenderer.ResetText();
   m_overlay.reset();
+  m_lines.clear();
   OVERLAY::MarkDirty();
   if (m_adapter)
   {
@@ -99,13 +101,6 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDebugGraph;
   if (m_showFrameGraph)
     m_frameGraph.SetFrames(frames);
-
-  // FIXME: We currently force ASS_Event's and the current PTS
-  // of rendering with fixed values to allow perpetual
-  // display of on-screen text. It would be appropriate for Libass
-  // provide a way to allow fixed on-screen text display
-  // without use all these fixed values.
-  m_adapter->FlushSubtitles();
 
   // Every line in the order of the playerdebug.lines options. A line that is switched off or has
   // nothing to show stays empty and is left out, except the player's own lines, which are always
@@ -164,19 +159,6 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       set("threads", "Threads: " + threadUsage);
   }
 
-  // FIXME: We currently force ASS_Event's and the current PTS
-  // of rendering with fixed values to allow perpetual
-  // display of on-screen text. It would be appropriate for Libass
-  // provide a way to allow fixed on-screen text display
-  // without use all these fixed values.
-  const auto add = [this](Line& line)
-  {
-    // Trailing spaces, e.g. after the VSync values, would get a box of their own with a text
-    // background
-    StringUtils::TrimRight(line.text);
-    if (line.always || !line.text.empty())
-      m_adapter->AddSubtitle(line.text, 0., 5000000.);
-  };
   std::vector<Line*> shown;
   for (size_t i = 0; i < lines.size(); ++i)
   {
@@ -186,8 +168,16 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   // Libass stacks bottom aligned lines upwards, so add them last to first to keep the order
   if (advancedSettings->m_videoDebugTextPosition >= 2)
     std::ranges::reverse(shown);
+  std::vector<std::string> text;
   for (Line* line : shown)
-    add(*line);
+  {
+    // Trailing spaces, e.g. after the VSync values, would get a box of their own with a text
+    // background
+    StringUtils::TrimRight(line->text);
+    if (line->always || !line->text.empty())
+      text.emplace_back(std::move(line->text));
+  }
+  SetLines(std::move(text));
 }
 
 void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
@@ -199,19 +189,26 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
   m_coreGraph = CDebugCoreUsage::Graph::OFF;
   m_systemGraph = false;
 
+  SetLines({video.videoSource, video.metaPrim, video.metaLight, video.shader, video.render,
+            render.renderFlags, render.videoOutput});
+}
+
+void CDebugRenderer::SetLines(std::vector<std::string> lines)
+{
+  if (lines == m_lines)
+    return;
+
   // FIXME: We currently force ASS_Event's and the current PTS
   // of rendering with fixed values to allow perpetual
   // display of on-screen text. It would be appropriate for Libass
   // provide a way to allow fixed on-screen text display
   // without use all these fixed values.
   m_adapter->FlushSubtitles();
-  m_adapter->AddSubtitle(video.videoSource, 0., 5000000.);
-  m_adapter->AddSubtitle(video.metaPrim, 0., 5000000.);
-  m_adapter->AddSubtitle(video.metaLight, 0., 5000000.);
-  m_adapter->AddSubtitle(video.shader, 0., 5000000.);
-  m_adapter->AddSubtitle(video.render, 0., 5000000.);
-  m_adapter->AddSubtitle(render.renderFlags, 0., 5000000.);
-  m_adapter->AddSubtitle(render.videoOutput, 0., 5000000.);
+  m_lines = std::move(lines);
+  // AddSubtitle() edits the text it is given
+  for (std::string line : m_lines)
+    m_adapter->AddSubtitle(line, 0., 5000000.);
+  m_overlayRenderer.SetTextChanged();
 }
 
 void CDebugRenderer::RenderGraphics(const CRect& view)
@@ -288,6 +285,8 @@ void CDebugRenderer::Flush()
     return;
 
   m_adapter->FlushSubtitles();
+  m_lines.clear();
+  m_overlayRenderer.SetTextChanged();
 }
 
 CDebugRenderer::CRenderer::CRenderer() : OVERLAY::CRenderer()
@@ -314,19 +313,31 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     const KODI::SUBTITLES::STYLE::renderOpts rOpts{
         GetRenderOptions(ovAss, *m_debugOverlayStyle, resolution)};
 
-    int changes = 0;
-    ASS_Image* images =
-        ovAss.GetLibassHandler()->RenderImage(e.pts, rOpts, m_debugOverlayStyle, &changes);
+    // Laying out the text and uploading it as a texture is the overlay's largest cost, so it is
+    // only done when the text or the frame it is drawn in changed
+    if (m_textChanged || rOpts != m_textOpts)
+    {
+      int changes = 0;
+      ASS_Image* images =
+          ovAss.GetLibassHandler()->RenderImage(e.pts, rOpts, m_debugOverlayStyle, &changes);
+      if (!images)
+        m_text.reset();
+      else if (changes > 0 || !m_text)
+        m_text = COverlay::Create(images, rOpts.frameWidth, rOpts.frameHeight);
+      m_textOpts = rOpts;
+      m_textChanged = false;
+    }
 
-    if (!images)
-      continue;
-
-    std::shared_ptr<COverlay> o = COverlay::Create(images, rOpts.frameWidth, rOpts.frameHeight);
-
-    if (o)
-      OVERLAY::CRenderer::Render(o.get());
+    if (m_text)
+      OVERLAY::CRenderer::Render(m_text.get());
   }
   ReleaseUnused();
+}
+
+void CDebugRenderer::CRenderer::ResetText()
+{
+  m_text.reset();
+  m_textChanged = true;
 }
 
 void CDebugRenderer::CRenderer::CreateSubtitlesStyle()

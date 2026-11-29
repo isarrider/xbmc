@@ -184,6 +184,7 @@ protected:
   bool m_renderDebug = false;
   bool m_renderDebugVideo = false;
   XbmcThreads::EndTime<> m_debugTimer;
+  XbmcThreads::EndTime<> m_debugInfoTimer;
   std::atomic_bool m_showVideo = {false};
 
   enum EPRESENTSTEP
