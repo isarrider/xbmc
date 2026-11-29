@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,8 +44,23 @@ public:
   void Reset();
 
 private:
+  //! The second of video with the most data among the shown packets, marked in the graph
+  struct Strongest
+  {
+    size_t end; //!< index of its last packet in m_frames.frames
+    double sum; //!< its bytes
+    double rate; //!< in Mb/s
+    std::string label;
+    int start; //!< column of its first packet
+    int labelLeft; //!< column where its label starts, can be outside the texture
+    int from; //!< first column of the marker and its label, can be outside the texture
+    int to; //!< last column, from <= to
+  };
+  std::optional<Strongest> FindStrongest() const;
+
   //! Redraw columns x1 to x2, both included and x1 <= x2
-  void Draw(int x1, int x2, double linearMax, double audioMax);
+  void Draw(
+      int x1, int x2, double linearMax, double audioMax, const std::optional<Strongest>& strongest);
   void DrawChanged();
   unsigned int AverageWindow() const;
   size_t VisibleCount() const;
@@ -63,6 +79,10 @@ private:
   uint64_t m_drawnCount{0}; //!< m_frames.count when the graph was last drawn
   double m_drawnLinearMax{0.0};
   double m_drawnAudioMax{0.0};
+  //! The strongest second's last packet, counted like m_frames.count, and its marker's columns
+  std::optional<uint64_t> m_drawnStrongestEnd;
+  int m_drawnStrongestFrom{0};
+  int m_drawnStrongestTo{0};
 
   unsigned int m_width{0};
   unsigned int m_height{0};

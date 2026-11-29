@@ -42,10 +42,10 @@ constexpr auto UPDATE_INTERVAL = std::chrono::milliseconds(250);
 constexpr double AUDIO_BAND_SPLIT = 0.78; //!< share of the height for the video in band mode
 
 //! 5x7 pixel glyphs for the grid labels, one row per entry, bit 4 is the left column
-constexpr std::string_view GLYPH_CHARS = "0123456789.kBM";
+constexpr std::string_view GLYPH_CHARS = "0123456789.kBMbs/";
 constexpr int GLYPH_WIDTH = 5;
 constexpr int GLYPH_HEIGHT = 7;
-constexpr std::array<std::array<uint8_t, GLYPH_HEIGHT>, 14> GLYPHS = {{
+constexpr std::array<std::array<uint8_t, GLYPH_HEIGHT>, 17> GLYPHS = {{
     {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E},
     {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E},
     {0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F},
@@ -60,6 +60,9 @@ constexpr std::array<std::array<uint8_t, GLYPH_HEIGHT>, 14> GLYPHS = {{
     {0x10, 0x10, 0x12, 0x14, 0x18, 0x14, 0x12},
     {0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E},
     {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11},
+    {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x1E},
+    {0x00, 0x00, 0x0E, 0x10, 0x0E, 0x01, 0x1E},
+    {0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10},
 }};
 //! The longest grid label, e.g. "1000 kB"
 constexpr int LABEL_CHARS = 8;
@@ -200,10 +203,14 @@ std::string CDebugFrameGraph::GetLegend() const
                                 static_cast<double>(*latest), scaleMax);
   }
 
+  std::string strongestRate;
+  if (const auto strongest = FindStrongest())
+    strongestRate = StringUtils::Format("1 s max {:.1f} Mb/s, ", strongest->rate);
+
   // The frame types and the audio are written in the colours of their dots and line
   return StringUtils::Format(
-      "Frame sizes ({}, {}): peak {:.2f} MB, 1 s avg {:.1f} Mb/s, {}{}", m_logScale ? "log" : "lin",
-      m_sweep ? "sweep" : "scroll", peak / 1e6, rate,
+      "Frame sizes ({}, {}): peak {:.2f} MB, 1 s avg {:.1f} Mb/s, {}{}{}",
+      m_logScale ? "log" : "lin", m_sweep ? "sweep" : "scroll", peak / 1e6, rate, strongestRate,
       frameTypes ? "{\\c&H47B5FF&}I {\\c&H84DC3D&}P {\\c&HFF8C3F&}B{\\c} frames"
                  : "{\\c&H47B5FF&}keyframes{\\c}",
       audio);
@@ -294,6 +301,7 @@ void CDebugFrameGraph::Reset()
   m_width = 0;
   m_height = 0;
   m_drawnCount = 0;
+  m_drawnStrongestEnd.reset();
   m_redrawAll = true;
 }
 
@@ -306,6 +314,47 @@ double CDebugFrameGraph::LinearMax() const
   return linearMax * 1.05;
 }
 
+std::optional<CDebugFrameGraph::Strongest> CDebugFrameGraph::FindStrongest() const
+{
+  const auto& frames = m_frames.frames;
+  const size_t window = AverageWindow();
+  const size_t count = VisibleCount();
+  if (count < window)
+    return {};
+
+  // Only seconds whose packets are all shown, so the marker lies within the graph
+  const size_t first = frames.size() - count;
+  double sum = 0.0;
+  for (size_t i = first; i < first + window; ++i)
+    sum += frames[i].size;
+  Strongest strongest{first + window - 1, sum, 0.0, {}, 0, 0, 0, 0};
+  for (size_t i = first + window; i < frames.size(); ++i)
+  {
+    sum += frames[i].size;
+    sum -= frames[i - window].size;
+    if (sum > strongest.sum)
+      strongest = {i, sum, 0.0, {}, 0, 0, 0, 0};
+  }
+
+  const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
+  strongest.rate = strongest.sum / static_cast<double>(window) * fps * 8 / 1e6;
+  strongest.label = StringUtils::Format("{:.1f} Mb/s", strongest.rate);
+
+  if (m_width == 0)
+    return strongest;
+
+  // The bracket spans the second's packets and the label is centred on it
+  const int font = FontSize(m_width);
+  strongest.start =
+      static_cast<int>((m_frames.count - frames.size() + strongest.end + 1 - window) % m_width);
+  const int end = strongest.start + static_cast<int>(window) - 1;
+  const int labelWidth = static_cast<int>(strongest.label.size()) * (GLYPH_WIDTH + 1) * font + font;
+  strongest.labelLeft = (strongest.start + end) / 2 - labelWidth / 2;
+  strongest.from = std::min(strongest.start, strongest.labelLeft - font);
+  strongest.to = std::max(end, strongest.labelLeft + labelWidth);
+  return strongest;
+}
+
 void CDebugFrameGraph::DrawChanged()
 {
   const int w = static_cast<int>(m_width);
@@ -315,12 +364,28 @@ void CDebugFrameGraph::DrawChanged()
 
   const double linearMax = m_logScale ? 0.0 : LinearMax();
   const double audioMax = AudioScaleMax();
+  const auto strongest = FindStrongest();
+
+  // Columns from, wrapping around at the right edge
+  const auto drawColumns = [&](int from, int length)
+  {
+    if (length >= w)
+    {
+      Draw(0, w - 1, linearMax, audioMax, strongest);
+      return;
+    }
+    from = (from % w + w) % w;
+    const int last = from + length - 1;
+    Draw(from, std::min(last, w - 1), linearMax, audioMax, strongest);
+    if (last >= w)
+      Draw(0, last - w, linearMax, audioMax, strongest);
+  };
 
   // A scale change moves everything, and so does more than a screen width of new packets
   if (m_redrawAll || linearMax != m_drawnLinearMax || audioMax != m_drawnAudioMax ||
       count - m_drawnCount + SWEEP_GAP + LabelColumns(m_width) + 5 >= m_width)
   {
-    Draw(0, w - 1, linearMax, audioMax);
+    Draw(0, w - 1, linearMax, audioMax, strongest);
   }
   else
   {
@@ -330,19 +395,36 @@ void CDebugFrameGraph::DrawChanged()
     // In scroll mode also the grid labels, which move with the oldest column
     const int length = static_cast<int>(count - m_drawnCount) + 5 +
                        (m_sweep ? static_cast<int>(SWEEP_GAP) : LabelColumns(m_width));
-    const int last = first + length - 1;
-    Draw(first, std::min(last, w - 1), linearMax, audioMax);
-    if (last >= w)
-      Draw(0, last - w, linearMax, audioMax);
+    drawColumns(first, length);
+
+    // When another second becomes the strongest, its marker moves
+    const std::optional<uint64_t> strongestEnd =
+        strongest ? std::optional<uint64_t>(count - m_frames.frames.size() + strongest->end)
+                  : std::nullopt;
+    if (strongestEnd != m_drawnStrongestEnd)
+    {
+      if (m_drawnStrongestEnd)
+        drawColumns(m_drawnStrongestFrom, m_drawnStrongestTo - m_drawnStrongestFrom + 1);
+      if (strongest)
+        drawColumns(strongest->from, strongest->to - strongest->from + 1);
+    }
   }
 
   m_redrawAll = false;
   m_drawnCount = count;
   m_drawnLinearMax = linearMax;
   m_drawnAudioMax = audioMax;
+  m_drawnStrongestEnd.reset();
+  if (strongest)
+  {
+    m_drawnStrongestEnd = count - m_frames.frames.size() + strongest->end;
+    m_drawnStrongestFrom = strongest->from;
+    m_drawnStrongestTo = strongest->to;
+  }
 }
 
-void CDebugFrameGraph::Draw(int x1, int x2, double linearMax, double audioMax)
+void CDebugFrameGraph::Draw(
+    int x1, int x2, double linearMax, double audioMax, const std::optional<Strongest>& strongest)
 {
   const int w = static_cast<int>(m_width);
   const int h = static_cast<int>(m_height);
@@ -505,22 +587,16 @@ void CDebugFrameGraph::Draw(int x1, int x2, double linearMax, double audioMax)
     }
   }
 
-  // The labels stay at the left edge of the screen, which in scroll mode is the oldest column
   const int font = FontSize(m_width);
-  const int labelX = (m_sweep ? 0 : static_cast<int>(m_frames.count % m_width)) + 4 * font;
-  for (const double size : gridSizes)
+  // A dark box behind a label keeps it readable over the dots
+  const auto text = [&](int left, int top, const std::string& label)
   {
-    const int top = toY(size) - (GLYPH_HEIGHT + 2) * font;
-    if (top < 0)
-      continue;
-    // A dark box behind the label keeps it readable over the dots
-    const std::string label = FormatSize(size);
     const int labelWidth = static_cast<int>(label.size()) * (GLYPH_WIDTH + 1) * font + font;
     for (int y = top - font; y < top + (GLYPH_HEIGHT + 1) * font; ++y)
-      for (int x = labelX - font; x < labelX + labelWidth; ++x)
-        put((x + w) % w, y, COLOR_BACKDROP_LABEL);
+      for (int x = left - font; x < left + labelWidth; ++x)
+        put((x % w + w) % w, y, COLOR_BACKDROP_LABEL);
 
-    int x = labelX;
+    int x = left;
     for (const char c : label)
     {
       const auto glyph = GLYPH_CHARS.find(c);
@@ -529,9 +605,38 @@ void CDebugFrameGraph::Draw(int x1, int x2, double linearMax, double audioMax)
           if (GLYPHS[glyph][row] & (0x10 >> col))
             for (int dy = 0; dy < font; ++dy)
               for (int dx = 0; dx < font; ++dx)
-                put((x + col * font + dx) % w, top + row * font + dy, COLOR_GRID_LABEL);
+                put(((x + col * font + dx) % w + w) % w, top + row * font + dy, COLOR_GRID_LABEL);
       x += (GLYPH_WIDTH + 1) * font;
     }
+  };
+
+  // The labels stay at the left edge of the screen, which in scroll mode is the oldest column
+  const int labelX = (m_sweep ? 0 : static_cast<int>(m_frames.count % m_width)) + 4 * font;
+  for (const double size : gridSizes)
+  {
+    const int top = toY(size) - (GLYPH_HEIGHT + 2) * font;
+    if (top >= 0)
+      text(labelX, top, FormatSize(size));
+  }
+
+  // A bracket over the strongest second, right above its peak in the white line, with its rate
+  // above it. Both go below the line if there is no room above.
+  if (strongest)
+  {
+    const int peak = toY(strongest->sum / static_cast<double>(window));
+    const bool above = peak - 14 * font >= 0;
+    const int bracketY = above ? peak - 4 * font : peak + 1 + 4 * font;
+    const int tickY = above ? bracketY + 2 * font : bracketY - 2 * font;
+    const int end = strongest->start + static_cast<int>(window) - 1;
+    for (int t = 0; t < font; ++t)
+    {
+      const int y = above ? bracketY - t : bracketY + t;
+      for (int x = strongest->start; x <= end; ++x)
+        put(x % w, y, COLOR_AVERAGE);
+      vline((strongest->start + t) % w, y, tickY, COLOR_AVERAGE);
+      vline((end - t) % w, y, tickY, COLOR_AVERAGE);
+    }
+    text(strongest->labelLeft, above ? bracketY - 9 * font : bracketY + 2 * font, strongest->label);
   }
 
   if (m_sweep && count > 0)
