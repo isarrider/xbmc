@@ -8,7 +8,7 @@ on:
       ref:
         description: Branch, tag or commit to build
         required: true
-        default: video-frame-graph
+        default: master
       arch:
         description: Target ABI (Fire TV devices need armeabi-v7a)
         type: choice
