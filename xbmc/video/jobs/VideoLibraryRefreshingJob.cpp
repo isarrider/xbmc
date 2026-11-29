@@ -21,6 +21,7 @@
 #include "dialogs/GUIDialogYesNo.h"
 #include "filesystem/DiscDirectoryHelper.h"
 #include "filesystem/PluginDirectory.h"
+#include "filesystem/StackDirectory.h"
 #include "guilib/GUIComponent.h"
 #include "guilib/GUIKeyboardFactory.h"
 #include "guilib/GUIWindowManager.h"
@@ -132,10 +133,21 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
             "CVideoLibraryRefreshingJob: refreshing '{}' (ignore nfo: {}, refresh all: {})",
             CURL::GetRedacted(m_item->GetPath()), m_ignoreNfo, m_refreshAll);
 
-  // determine the scraper for the item's path
+  // determine the scraper for the item's path. The Blu-ray playlist path of a movie or music video
+  // is below its disc, so the settings are taken from the disc's own path, as the scan does. A
+  // stack's settings are those of its first part, as GetScraperForPath() finds them.
+  std::string settingsPath{m_item->GetPath()};
+  if (m_item->GetVideoContentType() == VideoDbContentType::MOVIES ||
+      m_item->GetVideoContentType() == VideoDbContentType::MUSICVIDEOS)
+  {
+    if (URIUtils::IsStack(settingsPath))
+      settingsPath = XFILE::CStackDirectory::GetFirstStackedFile(settingsPath);
+    if (URIUtils::IsBlurayPath(settingsPath))
+      settingsPath = URIUtils::GetDiscFile(settingsPath);
+  }
   VIDEO::SScanSettings scanSettings;
   CVideoDatabase::ScraperCache scrapers;
-  ScraperPtr scraper = db.GetScraperForPath(m_item->GetPath(), scanSettings, &scrapers);
+  ScraperPtr scraper = db.GetScraperForPath(settingsPath, scanSettings, &scrapers);
   if (!scraper && m_item->GetVideoContentType() == VideoDbContentType::MOVIE_SETS)
   {
     // Deal with refreshing movie set
@@ -264,7 +276,7 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
   // get the item's correct title
   std::string itemTitle = m_searchTitle;
   if (itemTitle.empty())
-    itemTitle = m_item->GetMovieName(scanSettings.parent_name);
+    itemTitle = m_item->GetMovieName(scanSettings.parent_name_root);
 
   CScraperUrl scraperUrl;
   bool needsRefresh = m_forceRefresh;
@@ -408,7 +420,7 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
         items.SetPath(m_item->IsFolder() ? URIUtils::GetParentPath(m_item->GetPath())
                                          : URIUtils::GetDirectory(m_item->GetPath()));
         VIDEO::CVideoInfoScanner scanner;
-        if (scanner.RetrieveVideoInfo(items, scanSettings.parent_name, scraper->Content(),
+        if (scanner.RetrieveVideoInfo(items, scanSettings.parent_name_root, scraper->Content(),
                                       !ignoreNfo, nullptr, m_refreshAll, GetProgressDialog()))
         {
           return true;
@@ -679,8 +691,10 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
     std::string mediaPath;
 
     // remove any existing data for the item we're going to refresh
+    bool removed{false};
     if (origDbId > 0)
     {
+      removed = true;
       if (scraper->Content() == ADDON::ContentType::MOVIES)
       {
         mediaPath = db.GetSingleValue(
@@ -697,7 +711,7 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
           for (const auto& version : versions)
           {
             if (URIUtils::GetDiscFile(version->GetDynPath()) == discFile)
-              db.DeleteVideoAsset(version->GetVideoInfoTag()->m_iDbId,
+              db.UnlinkVideoAsset(version->GetVideoInfoTag()->m_iDbId,
                                   DeleteMovieHashAction::HASH_PRESERVE);
           }
         }
@@ -720,7 +734,11 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
           db.DeleteSeason(origDbId);
         else if (m_refreshAll)
           db.DeleteTvShow(origDbId);
+        else
+          removed = false;
       }
+      else
+        removed = false;
     }
 
     if (pluginTag || pluginArt)
@@ -741,13 +759,13 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
     scanner.DeferMovieExtras();
     scanner.UseScrapers(scrapers);
     scanner.LookUpBy(uniqueIDs);
-    if (!scanner.RetrieveVideoInfo(items, scanSettings.parent_name,
-                                   scraper->Content(), !ignoreNfo,
-                                   scraperUrl.HasUrls() ? &scraperUrl : nullptr,
+    if (!scanner.RetrieveVideoInfo(items, scanSettings.parent_name_root, scraper->Content(),
+                                   !ignoreNfo, scraperUrl.HasUrls() ? &scraperUrl : nullptr,
                                    m_refreshAll, GetProgressDialog()))
     {
       // something went wrong
       MarkFinished();
+      m_removedItem = removed;
 
       if (!mediaPath.empty())
         db.InvalidatePathHash(mediaPath);
@@ -795,6 +813,7 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
           // state and settings and removes the old file, which takes its bookmarks with it, so they
           // are added again before the move is committed.
           db.BeginTransaction();
+          db.SetAnnounceFileChanges(false);
           const std::string path{tag.m_strFileNameAndPath};
           if (db.SetFileForMedia(path, VideoDbContentType::UNKNOWN, idMovie, discFileState) > 0 &&
               (!discResumePoint.IsSet() ||
@@ -807,6 +826,7 @@ bool CVideoLibraryRefreshingJob::Work(CVideoDatabase &db)
           }
           else
             db.RollbackTransaction();
+          db.SetAnnounceFileChanges(true);
         }
         m_item->SetPath(m_item->GetVideoInfoTag()->m_strFileNameAndPath);
       }

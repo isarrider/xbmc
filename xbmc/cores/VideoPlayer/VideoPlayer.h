@@ -23,6 +23,7 @@
 #include "cores/VideoPlayer/VideoRenderers/RenderManager.h"
 #include "guilib/DispResource.h"
 #include "language/LanguageTag.h"
+#include "media/MediaStreams.h"
 #include "threads/SystemClock.h"
 #include "threads/Thread.h"
 
@@ -388,7 +389,7 @@ public:
   void Render(bool clear, uint32_t alpha = 255, bool gui = true) override;
   bool CompositeVideoCapture(KODI::RENDERING::CAPTURE::CaptureResult& result) override;
   void FlushRenderer() override;
-  void SetRenderViewMode(int mode, float zoom, float par, float shift, bool stretch) override;
+  void SetRenderViewMode(int mode, float par, float shift, bool stretch) override;
   float GetRenderAspectRatio() const override;
   void GetRects(CRect& source, CRect& dest, CRect& view) const override;
   unsigned int GetOrientation() const override;
@@ -451,6 +452,27 @@ protected:
   virtual void CreatePlayers();
   void DestroyPlayers();
 
+  //! \brief Why presentation is suspended. While any is held, audio, video and the clock pause.
+  enum class SuspendReason : unsigned
+  {
+    DISPLAY_LOST = 1U << 0,
+    AUDIO_FORMAT_CHANGE = 1U << 1,
+  };
+
+  /*!
+   * \brief Hold a reason to suspend presentation, pausing it if no other is held.
+   * \return false when the reason was already held.
+   */
+  bool SuspendPresentation(SuspendReason reason);
+  /*!
+   * \brief Drop a reason to suspend presentation, resuming it if no other is held.
+   * \return false when the reason was not held.
+   */
+  bool ResumePresentation(SuspendReason reason);
+  bool IsPresentationSuspended(SuspendReason reason) const;
+  //! \brief Pause a stream player just opened if presentation is suspended, or start it.
+  void SendPresentationState(IDVDStreamPlayer& player);
+
   void Prepare();
   void ForgetSubtitleSelection();
   bool ShouldDeferSync(bool ready, std::chrono::steady_clock::time_point now);
@@ -497,6 +519,7 @@ protected:
     FLAG_STATUS_CHANGE = 0x0001,
     FLAG_STREAMINFO_CHANGE = 0x0002,
   };
+  KODI::MEDIA::Streams AnnouncedStreams() const;
   void NotifySubtitleUpdate(int flags);
   void NotifyAudioUpdate();
   void NotifyVideoUpdate();
@@ -627,11 +650,9 @@ protected:
   ECacheState  m_caching;
   XbmcThreads::EndTime<> m_cachingTimer;
 
-  //! Serialises the pause and unpause of the format hold against display lost and reset, which
-  //! arrive on the windowing thread.
-  CCriticalSection m_holdSection;
-  //! Atomic: set on the player thread, read by OnResetDisplay on the windowing thread.
-  std::atomic<bool> m_audioFormatHold{false};
+  //! SuspendReason bits. Changed under m_suspendSection, from the player and windowing threads.
+  std::atomic<unsigned> m_suspendReasons{0};
+  CCriticalSection m_suspendSection;
   XbmcThreads::EndTime<> m_audioFormatHoldTimer;
   //! Set by a display reset during the hold; the player thread owns the timer.
   std::atomic<bool> m_audioFormatHoldRestart{false};
@@ -744,8 +765,6 @@ protected:
   bool m_HasAudio;
 
   bool m_updateStreamDetails{false};
-
-  std::atomic<bool> m_displayLost;
 
   double m_messageQueueTimeSize{0.0};
 };

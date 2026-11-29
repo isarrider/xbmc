@@ -36,8 +36,8 @@
 #include "utils/StringUtils.h"
 #include "utils/XBMCTinyXML.h"
 #include "utils/log.h"
-#include "video/VideoDatabase.h"
 #include "video/VideoInfoTag.h"
+#include "video/VideoLibrary.h"
 
 #include <algorithm>
 #include <array>
@@ -227,8 +227,7 @@ bool CScraper::IsInUse() const
   }
   else
   { // video scraper
-    CVideoDatabase db;
-    if (db.Open() && db.ScraperInUse(ID()))
+    if (VIDEO::LIBRARY::ScraperInUse(ID()))
       return true;
   }
   return false;
@@ -832,7 +831,9 @@ bool CScraper::GetArtwork(CVideoInfoTag& details)
              "Reading artwork for '{}' using {} scraper (file: '{}', content: '{}', version: '{}')",
              details.GetUniqueID(), Name(), Path(), Content(), Version().asString());
 
+  // With their types: the default id may be another site's
+  const auto& ids = details.GetUniqueIDs();
   return PythonDetails(*this, "id", details.GetUniqueID(), "getartwork", GetPathSettingsAsJSON(),
-                       details);
+                       UniqueIDs(ids.begin(), ids.end()), details);
 }
 } // namespace ADDON

@@ -28,8 +28,8 @@
 #include "video/VideoDatabase.h"
 #include "video/VideoDbPaths.h"
 #include "video/VideoDbUrl.h"
+#include "video/VideoLibrary.h"
 #include "video/VideoLibraryQueue.h"
-#include "video/VideoUtils.h"
 
 #include <algorithm>
 #include <memory>
@@ -312,7 +312,9 @@ JSONRPC_STATUS CVideoLibrary::GetEpisodes(const CVariant& parameterObject, CVari
   }
 
   CFileItemList items;
-  if (!videodatabase.GetEpisodesByWhere(videoUrl.ToString(), CDatabase::Filter(), items, false, sorting, RequiresAdditionalDetails(KODI::MEDIA::TYPE::EPISODE, parameterObject)))
+  if (!videodatabase.GetEpisodesByWhere(
+          videoUrl.ToString(), CDatabase::Filter(), items, sorting,
+          RequiresAdditionalDetails(KODI::MEDIA::TYPE::EPISODE, parameterObject)))
     return InvalidParams;
 
   return HandleItems("episodeid", "episodes", items, parameterObject, result, false);
@@ -495,12 +497,8 @@ JSONRPC_STATUS CVideoLibrary::GetGenres(const CVariant& parameterObject, CVarian
   }
   strPath += "/genres/";
 
-  CVideoDatabase videodatabase;
-  if (!videodatabase.Open())
-    return InternalError;
-
   CFileItemList items;
-  if (!videodatabase.GetGenresNav(strPath, items, idContent))
+  if (!KODI::VIDEO::LIBRARY::GetGenresNav(strPath, items, idContent))
     return InternalError;
 
   /* need to set strTitle in each item*/
@@ -536,12 +534,8 @@ JSONRPC_STATUS CVideoLibrary::GetTags(const CVariant& parameterObject, CVariant&
   }
   strPath += "/tags/";
 
-  CVideoDatabase videodatabase;
-  if (!videodatabase.Open())
-    return InternalError;
-
   CFileItemList items;
-  if (!videodatabase.GetTagsNav(strPath, items, idContent))
+  if (!KODI::VIDEO::LIBRARY::GetTagsNav(strPath, items, idContent))
     return InternalError;
 
   /* need to set strTitle in each item*/
@@ -671,8 +665,6 @@ JSONRPC_STATUS CVideoLibrary::SetMovieDetails(const CVariant& parameterObject, C
     int newPlaycount = infos.GetPlayCount();
     infos.SetPlayCount(playcount);
     videodatabase.SetPlayCount(CFileItem(infos), newPlaycount, infos.m_lastPlayed);
-    if (newPlaycount != playcount)
-      KODI::VIDEO::UTILS::AnnouncePlayCountChanged(infos.m_strFileNameAndPath, newPlaycount);
   }
 
   UpdateResumePoint(parameterObject, infos, videodatabase);
@@ -768,8 +760,7 @@ JSONRPC_STATUS CVideoLibrary::SetTVShowDetails(const CVariant& parameterObject, 
     videoUrl.AddOption("tvshowid", id);
 
     CFileItemList episodes;
-    if (!videodatabase.GetEpisodesByWhere(videoUrl.ToString(), CDatabase::Filter(), episodes,
-                                          false))
+    if (!videodatabase.GetEpisodesByWhere(videoUrl.ToString(), CDatabase::Filter(), episodes))
       return InternalError;
 
     videodatabase.BeginTransaction();
@@ -781,12 +772,7 @@ JSONRPC_STATUS CVideoLibrary::SetTVShowDetails(const CVariant& parameterObject, 
       const auto update = EpisodePlaybackUpdate(infos, updatePlaycount, updateLastplayed,
                                                 *episode->GetVideoInfoTag());
       if (update)
-      {
         videodatabase.SetPlayCount(*episode, update->playCount, update->lastPlayed);
-        if (update->playCount != episode->GetVideoInfoTag()->GetPlayCount())
-          KODI::VIDEO::UTILS::AnnouncePlayCountChanged(
-              episode->GetVideoInfoTag()->m_strFileNameAndPath, update->playCount);
-      }
     }
     videodatabase.CommitTransaction();
   }
@@ -879,8 +865,6 @@ JSONRPC_STATUS CVideoLibrary::SetEpisodeDetails(const CVariant& parameterObject,
     int newPlaycount = infos.GetPlayCount();
     infos.SetPlayCount(playcount);
     videodatabase.SetPlayCount(CFileItem(infos), newPlaycount, infos.m_lastPlayed);
-    if (newPlaycount != playcount)
-      KODI::VIDEO::UTILS::AnnouncePlayCountChanged(infos.m_strFileNameAndPath, newPlaycount);
   }
 
   UpdateResumePoint(parameterObject, infos, videodatabase);
@@ -935,8 +919,6 @@ JSONRPC_STATUS CVideoLibrary::SetMusicVideoDetails(const CVariant& parameterObje
     int newPlaycount = infos.GetPlayCount();
     infos.SetPlayCount(playcount);
     videodatabase.SetPlayCount(CFileItem(infos), newPlaycount, infos.m_lastPlayed);
-    if (newPlaycount != playcount)
-      KODI::VIDEO::UTILS::AnnouncePlayCountChanged(infos.m_strFileNameAndPath, newPlaycount);
   }
 
   UpdateResumePoint(parameterObject, infos, videodatabase);
@@ -1412,10 +1394,7 @@ void CVideoLibrary::UpdateResumePoint(const CVariant &parameterObject, CVideoInf
   {
     double position = (double)parameterObject["resume"]["position"].asDouble();
     if (position == 0.0)
-    {
       videodatabase.ClearBookMarksOfFile(details.m_strFileNameAndPath, CBookmark::RESUME);
-      KODI::VIDEO::UTILS::AnnounceResumePointChanged(details.m_strFileNameAndPath, {});
-    }
     else
     {
       CBookmark bookmark;
@@ -1427,7 +1406,6 @@ void CVideoLibrary::UpdateResumePoint(const CVariant &parameterObject, CVideoInf
 
       bookmark.timeInSeconds = position;
       videodatabase.AddBookMarkToFile(details.m_strFileNameAndPath, bookmark, CBookmark::RESUME);
-      KODI::VIDEO::UTILS::AnnounceResumePointChanged(details.m_strFileNameAndPath, bookmark);
     }
   }
 }
