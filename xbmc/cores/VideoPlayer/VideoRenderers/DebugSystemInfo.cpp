@@ -227,6 +227,9 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_history.clear();
     // Drop the frames timed before the overlay was hidden
     KODI::DEBUG_FRAME_TIME::Take();
+    m_overlaySum = {};
+    m_graphicsSum = {};
+    m_overlayFrames = 0;
     m_lastSample = now;
     return;
   }
@@ -234,6 +237,15 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_lastSample = now;
 
   const auto frames = KODI::DEBUG_FRAME_TIME::Take();
+  if (m_overlayFrames > 0)
+  {
+    const auto frameCount = static_cast<float>(m_overlayFrames);
+    m_overlayMs = std::chrono::duration<float, std::milli>(m_overlaySum).count() / frameCount;
+    m_graphicsMs = std::chrono::duration<float, std::milli>(m_graphicsSum).count() / frameCount;
+  }
+  m_overlaySum = {};
+  m_graphicsSum = {};
+  m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
   // Time per frame times the frames drawn in this second gives the share of the second
@@ -335,6 +347,14 @@ std::string CDebugSystemInfo::GetSystemSummary() const
   return summary;
 }
 
+void CDebugSystemInfo::AddOverlayTime(std::chrono::nanoseconds total,
+                                      std::chrono::nanoseconds graphics)
+{
+  m_overlaySum += total;
+  m_graphicsSum += graphics;
+  ++m_overlayFrames;
+}
+
 std::string CDebugSystemInfo::GetFrameSummary() const
 {
   if (m_budgetMs <= 0.0f || m_current.maxMs <= 0.0f)
@@ -355,6 +375,10 @@ std::string CDebugSystemInfo::GetFrameSummary() const
     if (m_gpuMHz > 0)
       summary += StringUtils::Format(" @ {} MHz", m_gpuMHz);
   }
+  // The overlay's own share of the frame time, i.e. what it adds to the values above
+  if (m_overlayMs >= 0.0f)
+    summary +=
+        StringUtils::Format("  overlay {:.1f} ms (graphics {:.1f})", m_overlayMs, m_graphicsMs);
   return summary;
 }
 
@@ -425,6 +449,11 @@ void CDebugSystemInfo::Reset()
   KODI::DEBUG_FRAME_TIME::SetEnabled(false);
   m_lastSample = {};
   m_nextSample = {};
+  m_overlaySum = {};
+  m_graphicsSum = {};
+  m_overlayFrames = 0;
+  m_overlayMs = -1.0f;
+  m_graphicsMs = -1.0f;
   m_history = {};
   m_redrawDue = false;
   m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f};

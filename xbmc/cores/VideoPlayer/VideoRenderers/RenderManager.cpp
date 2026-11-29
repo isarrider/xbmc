@@ -28,6 +28,7 @@
 #include "windowing/GraphicContext.h"
 #include "windowing/WinSystem.h"
 
+#include <chrono>
 #include <memory>
 #include <mutex>
 
@@ -716,6 +717,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
 
     if (m_renderDebug)
     {
+      const auto debugStart = std::chrono::steady_clock::now();
       if (m_renderDebugVideo)
       {
         DEBUG_INFO_VIDEO video = m_pRenderer->GetDebugInfo(m_presentsource);
@@ -747,6 +749,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
       }
 
       m_debugRenderer.Render(src, dst, view);
+      m_debugRenderer.AddOverlayTime(std::chrono::steady_clock::now() - debugStart);
 
       m_debugTimer.Set(1000ms);
       m_renderedDebugOverlay = true;

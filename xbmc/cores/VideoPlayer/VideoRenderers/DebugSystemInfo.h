@@ -34,6 +34,8 @@ public:
   //! Take a sample if the last one is a second old. Call while the overlay is shown.
   //! timeFrames: whether the frame times are needed, i.e. their line or graphic is shown
   void Update(bool timeFrames);
+  //! Add the render thread's time for the overlay in one frame, in total and for its graphics
+  void AddOverlayTime(std::chrono::nanoseconds total, std::chrono::nanoseconds graphics);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
   std::string GetSystemSummary() const;
   //! e.g. "3.2 ms, max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
@@ -74,6 +76,11 @@ private:
   float m_thermalHeadroom{-1.0f};
   std::chrono::steady_clock::time_point m_nextHeadroom;
   float m_budgetMs{0.0f};
+  std::chrono::nanoseconds m_overlaySum{0};
+  std::chrono::nanoseconds m_graphicsSum{0};
+  unsigned int m_overlayFrames{0};
+  float m_overlayMs{-1.0f}; //!< per frame over the last second, negative if not known yet
+  float m_graphicsMs{-1.0f};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;

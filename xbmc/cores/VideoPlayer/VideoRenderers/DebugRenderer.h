@@ -18,6 +18,7 @@
 #include "cores/VideoPlayer/DVDSubtitles/SubtitlesAdapter.h"
 
 #include <atomic>
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -32,6 +33,11 @@ public:
   bool IsFrameGraphUpdateDue() { return m_frameGraph.IsUpdateDue(); }
   void SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render);
   void Render(CRect& src, CRect& dst, CRect& view);
+  //! The render thread's time for the overlay in this frame, from gathering the info to Render()
+  void AddOverlayTime(std::chrono::nanoseconds total)
+  {
+    m_systemInfo.AddOverlayTime(total, m_graphicsTime);
+  }
   void Flush();
 
 protected:
@@ -58,6 +64,7 @@ protected:
   CDebugCoreUsage::Graph m_coreGraph{CDebugCoreUsage::Graph::OFF};
   CDebugSystemInfo m_systemInfo;
   bool m_systemGraph{false};
+  std::chrono::nanoseconds m_graphicsTime{0}; //!< of the last Render()
   bool m_showFrameGraph{false};
 
 private:

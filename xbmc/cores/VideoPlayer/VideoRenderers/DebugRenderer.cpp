@@ -262,12 +262,14 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
   if (!m_isInitialized)
     return;
 
+  const auto graphicsStart = std::chrono::steady_clock::now();
   if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
   {
     if (m_showFrameGraph)
       m_frameGraph.Render(view);
     RenderGraphics(view);
   }
+  m_graphicsTime = std::chrono::steady_clock::now() - graphicsStart;
 
   m_overlayRenderer.SetVideoRect(src, dst, view);
   m_overlayRenderer.Render(0);
