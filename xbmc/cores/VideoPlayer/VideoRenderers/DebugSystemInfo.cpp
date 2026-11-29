@@ -38,7 +38,12 @@ namespace
 constexpr auto SAMPLE_INTERVAL = std::chrono::seconds(1);
 // Longer gaps mean the overlay was hidden, so the history would have a hole
 constexpr auto MAX_SAMPLE_GAP = std::chrono::seconds(3);
+// Two thirds of a second after the Threads line and a third after the Cores line, see
+// DebugThreadUsage.cpp
+constexpr auto SAMPLE_PHASE = std::chrono::milliseconds(667);
 constexpr size_t HISTORY_SAMPLES = 60;
+// Android returns NaN for the thermal headroom if it is asked for more often
+constexpr auto HEADROOM_INTERVAL = std::chrono::seconds(10);
 
 constexpr uint32_t COLOR_BACKDROP = 0xAA000000;
 constexpr uint32_t COLOR_TRACK = 0x26FFFFFF;
@@ -212,8 +217,11 @@ void CDebugSystemInfo::Update(bool timeFrames)
   KODI::DEBUG_FRAME_TIME::SetEnabled(timeFrames);
 
   const auto now = std::chrono::steady_clock::now();
-  if (now - m_lastSample < SAMPLE_INTERVAL)
+  if (now < m_nextSample)
     return;
+  m_nextSample = now - (now.time_since_epoch() - SAMPLE_PHASE) % SAMPLE_INTERVAL + SAMPLE_INTERVAL;
+  if (2 * (m_nextSample - now) < SAMPLE_INTERVAL)
+    m_nextSample += SAMPLE_INTERVAL;
   if (now - m_lastSample > MAX_SAMPLE_GAP)
   {
     m_history.clear();
@@ -278,9 +286,14 @@ void CDebugSystemInfo::Update(bool timeFrames)
   if (!m_thermal)
     m_thermal = std::make_unique<Thermal>();
   m_thermalStatus = m_thermal->manager ? m_thermal->status(m_thermal->manager) : -1;
-  m_thermalHeadroom = m_thermal->manager && m_thermal->headroom
-                          ? m_thermal->headroom(m_thermal->manager, 0)
-                          : -1.0f;
+  if (m_thermal->manager && m_thermal->headroom && now >= m_nextHeadroom)
+  {
+    // Shows the last valid value in between
+    const float headroom = m_thermal->headroom(m_thermal->manager, 0);
+    if (!std::isnan(headroom))
+      m_thermalHeadroom = headroom;
+    m_nextHeadroom = now + HEADROOM_INTERVAL;
+  }
 #endif
 }
 
@@ -411,11 +424,14 @@ void CDebugSystemInfo::Reset()
 {
   KODI::DEBUG_FRAME_TIME::SetEnabled(false);
   m_lastSample = {};
+  m_nextSample = {};
   m_history = {};
   m_redrawDue = false;
   m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
   m_clockKHz.clear();
   m_thermal.reset();
+  m_thermalHeadroom = -1.0f;
+  m_nextHeadroom = {};
   m_pixels = std::vector<uint32_t>();
   m_texture.reset();
   m_scale = 0.0f;

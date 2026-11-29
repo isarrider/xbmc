@@ -63,6 +63,7 @@ private:
   void Draw(float scale);
 
   std::chrono::steady_clock::time_point m_lastSample;
+  std::chrono::steady_clock::time_point m_nextSample;
   std::vector<std::vector<int>> m_clusters; //!< cores that share a clock
   bool m_clustersRead{false};
   std::vector<int> m_clockKHz; //!< per cluster
@@ -71,6 +72,7 @@ private:
   int m_gpuMHz{-1};
   int m_thermalStatus{-1};
   float m_thermalHeadroom{-1.0f};
+  std::chrono::steady_clock::time_point m_nextHeadroom;
   float m_budgetMs{0.0f};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
   //! Oldest first, at most one minute
