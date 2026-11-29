@@ -41,6 +41,8 @@ protected:
     CRenderer();
     void Render(int idx, float depth = 1.0f) override;
     void CreateSubtitlesStyle();
+    //! The style is created again from the settings when the overlay is next shown
+    void ResetStyle() { m_debugOverlayStyle.reset(); }
 
   private:
     // Implementation of Observer

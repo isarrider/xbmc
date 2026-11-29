@@ -158,6 +158,7 @@ protected:
     void operator()(AVCodecContext* context) const;
   };
   bool m_collectFrameSizes{false};
+  bool m_collectFrameTypes{false};
   std::unique_ptr<AVCodecParserContext, FrameTypeParserDeleter> m_frameTypeParser;
   std::unique_ptr<AVCodecContext, FrameTypeParserDeleter> m_frameTypeContext;
 

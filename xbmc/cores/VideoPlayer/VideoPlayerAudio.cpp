@@ -454,6 +454,10 @@ void CVideoPlayerAudio::Process()
       }
 
       m_audioStats.AddSampleBytes(pPacket->iSize);
+      // The settings can be changed during playback
+      const auto& advancedSettings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
+      m_collectPacketSizes =
+          advancedSettings->m_videoDebugGraph && advancedSettings->m_videoDebugGraphAudio != 0;
       if (m_collectPacketSizes)
       {
         const double time = pPacket->pts != DVD_NOPTS_VALUE ? pPacket->pts : pPacket->dts;

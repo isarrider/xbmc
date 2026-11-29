@@ -264,7 +264,8 @@ void CVideoPlayerVideo::OpenFrameTypeParser(const CDVDStreamInfo& hint)
 
   const auto& settings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
   m_collectFrameSizes = settings->m_videoDebugGraph;
-  if (!m_collectFrameSizes || !settings->m_videoDebugGraphFrameTypes)
+  m_collectFrameTypes = m_collectFrameSizes && settings->m_videoDebugGraphFrameTypes;
+  if (!m_collectFrameTypes)
     return;
 
   m_frameTypeParser.reset(av_parser_init(hint.codec));
@@ -749,6 +750,12 @@ void CVideoPlayerVideo::Process()
         }
 
         m_videoStats.AddSampleBytes(pPacket->iSize);
+        // The settings can be changed during playback
+        const auto& settings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
+        if (settings->m_videoDebugGraph != m_collectFrameSizes ||
+            (settings->m_videoDebugGraph && settings->m_videoDebugGraphFrameTypes) !=
+                m_collectFrameTypes)
+          OpenFrameTypeParser(m_hints);
         if (m_collectFrameSizes)
         {
           const double time = pPacket->dts != DVD_NOPTS_VALUE ? pPacket->dts : pPacket->pts;
