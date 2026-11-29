@@ -716,31 +716,37 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
 
     if (m_renderDebug)
     {
-      if (m_renderDebugVideo)
+      // Gathered at most ten times a second, which is as often as it can be read. In between,
+      // the last text is drawn again.
+      if (m_debugInfoTimer.IsTimePast())
       {
-        DEBUG_INFO_VIDEO video = m_pRenderer->GetDebugInfo(m_presentsource);
-        DEBUG_INFO_RENDER render = CServiceBroker::GetWinSystem()->GetDebugInfo();
-
-        m_debugRenderer.SetInfo(video, render);
-      }
-      else
-      {
-        DEBUG_INFO_PLAYER info;
-
-        m_playerPort->GetDebugInfo(info);
-
-        double refreshrate, clockspeed;
-        int missedvblanks;
-        info.vsync = StringUtils::Format("VSyncOff: {:.1f} latency: {:.3f}  ",
-                                         m_clockSync.m_syncOffset / 1000,
-                                         DVD_TIME_TO_MSEC(m_displayLatency) / 1000.0f);
-        if (m_dvdClock.GetClockInfo(missedvblanks, clockspeed, refreshrate))
+        m_debugInfoTimer.Set(100ms);
+        if (m_renderDebugVideo)
         {
-          info.vsync += StringUtils::Format("VSync: refresh:{:.3f} missed:{} speed:{:.3f}%",
-                                            refreshrate, missedvblanks, clockspeed * 100);
-        }
+          DEBUG_INFO_VIDEO video = m_pRenderer->GetDebugInfo(m_presentsource);
+          DEBUG_INFO_RENDER render = CServiceBroker::GetWinSystem()->GetDebugInfo();
 
-        m_debugRenderer.SetInfo(info);
+          m_debugRenderer.SetInfo(video, render);
+        }
+        else
+        {
+          DEBUG_INFO_PLAYER info;
+
+          m_playerPort->GetDebugInfo(info);
+
+          double refreshrate, clockspeed;
+          int missedvblanks;
+          info.vsync = StringUtils::Format("VSyncOff: {:.1f} latency: {:.3f}  ",
+                                           m_clockSync.m_syncOffset / 1000,
+                                           DVD_TIME_TO_MSEC(m_displayLatency) / 1000.0f);
+          if (m_dvdClock.GetClockInfo(missedvblanks, clockspeed, refreshrate))
+          {
+            info.vsync += StringUtils::Format("VSync: refresh:{:.3f} missed:{} speed:{:.3f}%",
+                                              refreshrate, missedvblanks, clockspeed * 100);
+          }
+
+          m_debugRenderer.SetInfo(info);
+        }
       }
 
       m_debugRenderer.Render(src, dst, view);
@@ -900,6 +906,7 @@ void CRenderManager::ToggleDebug()
 
   m_renderDebug = isEnabled;
   m_debugTimer.SetExpired();
+  m_debugInfoTimer.SetExpired();
   m_renderDebugVideo = false;
 }
 
@@ -913,6 +920,7 @@ void CRenderManager::ToggleDebugVideo()
 
   m_renderDebug = isEnabled;
   m_debugTimer.SetExpired();
+  m_debugInfoTimer.SetExpired();
   m_renderDebugVideo = true;
 }
 
