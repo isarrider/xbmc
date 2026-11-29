@@ -57,7 +57,9 @@ void CDebugRenderer::Dispose()
 
   m_isInitialized = false;
   m_overlayRenderer.Flush();
+  m_overlayRenderer.ResetText();
   m_overlay.reset();
+  m_lines.clear();
   OVERLAY::MarkDirty();
   if (m_adapter)
   {
@@ -71,23 +73,24 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info)
   if (!m_isInitialized)
     return;
 
-  // FIXME: We currently force ASS_Event's and the current PTS
-  // of rendering with fixed values to allow perpetual
-  // display of on-screen text. It would be appropriate for Libass
-  // provide a way to allow fixed on-screen text display
-  // without use all these fixed values.
-  m_adapter->FlushSubtitles();
-  m_adapter->AddSubtitle(info.audio, 0., 5000000.);
-  m_adapter->AddSubtitle(info.video, 0., 5000000.);
-  m_adapter->AddSubtitle(info.player, 0., 5000000.);
-  m_adapter->AddSubtitle(info.vsync, 0., 5000000.);
+  std::vector<std::string> lines{info.audio, info.video, info.player, info.vsync};
   if (!info.contentGeometry.empty())
-    m_adapter->AddSubtitle(info.contentGeometry, 0., 5000000.);
+    lines.emplace_back(info.contentGeometry);
+  SetLines(std::move(lines));
 }
 
 void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
 {
   if (!m_isInitialized)
+    return;
+
+  SetLines({video.videoSource, video.metaPrim, video.metaLight, video.shader, video.render,
+            render.renderFlags, render.videoOutput});
+}
+
+void CDebugRenderer::SetLines(std::vector<std::string> lines)
+{
+  if (lines == m_lines)
     return;
 
   // FIXME: We currently force ASS_Event's and the current PTS
@@ -96,13 +99,11 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
   // provide a way to allow fixed on-screen text display
   // without use all these fixed values.
   m_adapter->FlushSubtitles();
-  m_adapter->AddSubtitle(video.videoSource, 0., 5000000.);
-  m_adapter->AddSubtitle(video.metaPrim, 0., 5000000.);
-  m_adapter->AddSubtitle(video.metaLight, 0., 5000000.);
-  m_adapter->AddSubtitle(video.shader, 0., 5000000.);
-  m_adapter->AddSubtitle(video.render, 0., 5000000.);
-  m_adapter->AddSubtitle(render.renderFlags, 0., 5000000.);
-  m_adapter->AddSubtitle(render.videoOutput, 0., 5000000.);
+  m_lines = std::move(lines);
+  // AddSubtitle() edits the text it is given
+  for (std::string line : m_lines)
+    m_adapter->AddSubtitle(line, 0., 5000000.);
+  m_overlayRenderer.SetTextChanged();
 }
 
 void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
@@ -127,6 +128,8 @@ void CDebugRenderer::Flush()
     return;
 
   m_adapter->FlushSubtitles();
+  m_lines.clear();
+  m_overlayRenderer.SetTextChanged();
 }
 
 CDebugRenderer::CRenderer::CRenderer() : OVERLAY::CRenderer()
@@ -153,19 +156,31 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     const KODI::SUBTITLES::STYLE::renderOpts rOpts{
         GetRenderOptions(ovAss, *m_debugOverlayStyle, resolution)};
 
-    int changes = 0;
-    ASS_Image* images =
-        ovAss.GetLibassHandler()->RenderImage(e.pts, rOpts, m_debugOverlayStyle, &changes);
+    // Laying out the text and uploading it as a texture is the overlay's largest cost, so it is
+    // only done when the text or the frame it is drawn in changed
+    if (m_textChanged || rOpts != m_textOpts)
+    {
+      int changes = 0;
+      ASS_Image* images =
+          ovAss.GetLibassHandler()->RenderImage(e.pts, rOpts, m_debugOverlayStyle, &changes);
+      if (!images)
+        m_text.reset();
+      else if (changes > 0 || !m_text)
+        m_text = COverlay::Create(images, rOpts.frameWidth, rOpts.frameHeight);
+      m_textOpts = rOpts;
+      m_textChanged = false;
+    }
 
-    if (!images)
-      continue;
-
-    std::shared_ptr<COverlay> o = COverlay::Create(images, rOpts.frameWidth, rOpts.frameHeight);
-
-    if (o)
-      OVERLAY::CRenderer::Render(o.get());
+    if (m_text)
+      OVERLAY::CRenderer::Render(m_text.get());
   }
   ReleaseUnused();
+}
+
+void CDebugRenderer::CRenderer::ResetText()
+{
+  m_text.reset();
+  m_textChanged = true;
 }
 
 void CDebugRenderer::CRenderer::CreateSubtitlesStyle()
