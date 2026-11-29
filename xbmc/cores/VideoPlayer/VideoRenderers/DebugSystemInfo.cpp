@@ -229,6 +229,8 @@ void CDebugSystemInfo::Update(bool timeFrames)
     KODI::DEBUG_FRAME_TIME::Take();
     m_overlaySum = {};
     m_graphicsSum = {};
+    m_overlayMax = {};
+    m_graphicsMax = {};
     m_overlayFrames = 0;
     m_lastSample = now;
     return;
@@ -242,9 +244,13 @@ void CDebugSystemInfo::Update(bool timeFrames)
     const auto frameCount = static_cast<float>(m_overlayFrames);
     m_overlayMs = std::chrono::duration<float, std::milli>(m_overlaySum).count() / frameCount;
     m_graphicsMs = std::chrono::duration<float, std::milli>(m_graphicsSum).count() / frameCount;
+    m_overlayMaxMs = std::chrono::duration<float, std::milli>(m_overlayMax).count();
+    m_graphicsMaxMs = std::chrono::duration<float, std::milli>(m_graphicsMax).count();
   }
   m_overlaySum = {};
   m_graphicsSum = {};
+  m_overlayMax = {};
+  m_graphicsMax = {};
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
@@ -352,6 +358,8 @@ void CDebugSystemInfo::AddOverlayTime(std::chrono::nanoseconds total,
 {
   m_overlaySum += total;
   m_graphicsSum += graphics;
+  m_overlayMax = std::max(m_overlayMax, total);
+  m_graphicsMax = std::max(m_graphicsMax, graphics);
   ++m_overlayFrames;
 }
 
@@ -377,8 +385,8 @@ std::string CDebugSystemInfo::GetFrameSummary() const
   }
   // The overlay's own share of the frame time, i.e. what it adds to the values above
   if (m_overlayMs >= 0.0f)
-    summary +=
-        StringUtils::Format("  overlay {:.1f} ms (graphics {:.1f})", m_overlayMs, m_graphicsMs);
+    summary += StringUtils::Format("  overlay {:.1f} ms, max {:.1f} (graphics {:.1f}, max {:.1f})",
+                                   m_overlayMs, m_overlayMaxMs, m_graphicsMs, m_graphicsMaxMs);
   return summary;
 }
 
@@ -451,6 +459,8 @@ void CDebugSystemInfo::Reset()
   m_nextSample = {};
   m_overlaySum = {};
   m_graphicsSum = {};
+  m_overlayMax = {};
+  m_graphicsMax = {};
   m_overlayFrames = 0;
   m_overlayMs = -1.0f;
   m_graphicsMs = -1.0f;
