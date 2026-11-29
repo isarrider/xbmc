@@ -38,6 +38,9 @@ namespace
 constexpr auto SAMPLE_INTERVAL = std::chrono::seconds(1);
 // Longer gaps mean the overlay was hidden, so the history would have a hole
 constexpr auto MAX_SAMPLE_GAP = std::chrono::seconds(3);
+// Two thirds of a second after the Threads line and a third after the Cores line, see
+// DebugThreadUsage.cpp
+constexpr auto SAMPLE_PHASE = std::chrono::milliseconds(667);
 constexpr size_t HISTORY_SAMPLES = 60;
 
 constexpr uint32_t COLOR_BACKDROP = 0xAA000000;
@@ -212,8 +215,11 @@ void CDebugSystemInfo::Update(bool timeFrames)
   KODI::DEBUG_FRAME_TIME::SetEnabled(timeFrames);
 
   const auto now = std::chrono::steady_clock::now();
-  if (now - m_lastSample < SAMPLE_INTERVAL)
+  if (now < m_nextSample)
     return;
+  m_nextSample = now - (now.time_since_epoch() - SAMPLE_PHASE) % SAMPLE_INTERVAL + SAMPLE_INTERVAL;
+  if (2 * (m_nextSample - now) < SAMPLE_INTERVAL)
+    m_nextSample += SAMPLE_INTERVAL;
   if (now - m_lastSample > MAX_SAMPLE_GAP)
   {
     m_history.clear();
@@ -403,6 +409,7 @@ void CDebugSystemInfo::Reset()
 {
   KODI::DEBUG_FRAME_TIME::SetEnabled(false);
   m_lastSample = {};
+  m_nextSample = {};
   m_history = {};
   m_redrawDue = false;
   m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f};

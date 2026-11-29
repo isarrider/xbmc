@@ -58,6 +58,7 @@ private:
   void Draw(float scale);
 
   std::chrono::steady_clock::time_point m_lastSample;
+  std::chrono::steady_clock::time_point m_nextSample;
   std::vector<std::vector<int>> m_clusters; //!< cores that share a clock
   bool m_clustersRead{false};
   std::vector<int> m_clockKHz; //!< per cluster
