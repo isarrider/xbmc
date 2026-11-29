@@ -79,6 +79,7 @@ void CDebugRenderer::Dispose()
   m_coreUsage.Reset();
   m_systemInfo.Reset();
   m_overlayRenderer.Flush();
+  m_overlayRenderer.ResetStyle();
   m_overlay.reset();
   OVERLAY::MarkDirty();
   if (m_adapter)
