@@ -86,9 +86,19 @@ protected:
   bool m_showFrameGraph{false};
 
 private:
-  //! The CPU and frame time graphics, stacked in the configured corner
-  //! Returns whether a graphic was drawn again and uploaded
-  bool RenderGraphics(const CRect& view);
+  //! Where the CPU and frame time graphics go, stacked in the configured corner
+  struct GraphicsLayout
+  {
+    CSize cores;
+    CSize frames;
+    float margin{0.0f};
+    bool right{false};
+    bool bottom{false};
+    bool redrawn{false}; //!< whether a graphic was drawn again and uploaded
+  };
+  //! Draw the CPU and frame time graphics again and upload them where they changed
+  GraphicsLayout PrepareGraphics(const CRect& view);
+  void RenderGraphics(const CRect& view, const GraphicsLayout& layout);
   //! Give libass the lines, unless they are the ones it already has
   void SetLines(std::vector<std::string> lines);
 

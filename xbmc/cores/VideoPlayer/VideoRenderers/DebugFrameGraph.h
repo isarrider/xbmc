@@ -39,8 +39,9 @@ public:
   bool IsUpdateDue();
   void SetFrames(const DEBUG_INFO_FRAMES& frames);
   std::string GetLegend() const;
-  //! Returns whether parts of the graph were drawn again and uploaded
-  bool Render(const CRect& view);
+  //! Returns whether parts of the graph were drawn again and uploaded. Without update, new packets
+  //! wait for a later call, unless the graph has to be drawn anew.
+  bool Render(const CRect& view, bool update = true);
   //! Free the frames, pixels and textures, e.g. when the overlay is closed
   void Reset();
 

@@ -217,7 +217,7 @@ std::string CDebugFrameGraph::GetLegend() const
       audio);
 }
 
-bool CDebugFrameGraph::Render(const CRect& view)
+bool CDebugFrameGraph::Render(const CRect& view, bool update)
 {
   if (m_frames.frames.empty() || view.IsEmpty())
     return false;
@@ -248,7 +248,8 @@ bool CDebugFrameGraph::Render(const CRect& view)
     m_redrawAll = true;
   }
 
-  DrawChanged();
+  if (update || m_redrawAll)
+    DrawChanged();
 
   bool uploaded = false;
   for (size_t i = 0; i < m_strips.size(); ++i)

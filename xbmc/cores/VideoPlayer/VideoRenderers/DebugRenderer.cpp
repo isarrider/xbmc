@@ -211,7 +211,7 @@ void CDebugRenderer::SetLines(std::vector<std::string> lines)
   m_overlayRenderer.SetTextChanged();
 }
 
-bool CDebugRenderer::RenderGraphics(const CRect& view)
+CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view)
 {
   const auto& advancedSettings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
   const float size = static_cast<float>(advancedSettings->m_videoDebugGraphicsSize) / 100;
@@ -220,37 +220,47 @@ bool CDebugRenderer::RenderGraphics(const CRect& view)
   int corner = advancedSettings->m_videoDebugGraphicsPosition;
   if (corner == advancedSettings->m_videoDebugTextPosition)
     corner ^= 1;
-  const bool right = (corner & 1) != 0;
-  const bool bottom = (corner & 2) != 0;
 
-  CSize cores;
+  GraphicsLayout layout;
+  layout.right = (corner & 1) != 0;
+  layout.bottom = (corner & 2) != 0;
   float scale = 0.0f;
   if (m_coreGraph != CDebugCoreUsage::Graph::OFF)
   {
     const auto start = std::chrono::steady_clock::now();
-    cores = m_coreUsage.Prepare(view, m_coreGraph, size);
+    layout.cores = m_coreUsage.Prepare(view, m_coreGraph, size);
     m_cpuTime = std::chrono::steady_clock::now() - start;
     scale = m_coreUsage.GetScale();
   }
   const float baseScale = std::max(view.Height() / 1080.0f, 0.5f) * size;
   // The frame times line up with the CPU graphic above them and share its margins
-  const float margin = GRAPHICS_MARGIN * (scale > 0.0f ? scale : baseScale);
-  CSize frames;
+  layout.margin = GRAPHICS_MARGIN * (scale > 0.0f ? scale : baseScale);
   if (m_systemGraph)
   {
-    const float used = cores.Height() > 0.0f ? cores.Height() + margin : 0.0f;
+    const float used = layout.cores.Height() > 0.0f ? layout.cores.Height() + layout.margin : 0.0f;
     const auto start = std::chrono::steady_clock::now();
-    frames = m_systemInfo.Prepare(view, size, scale, view.Height() - used - 2 * margin);
+    layout.frames =
+        m_systemInfo.Prepare(view, size, scale, view.Height() - used - 2 * layout.margin);
     m_framesTime = std::chrono::steady_clock::now() - start;
   }
-  const bool redrawn = (cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
-                       (frames.Width() > 0.0f && m_systemInfo.Redrew());
-  if (cores.Width() <= 0.0f && frames.Width() <= 0.0f)
-    return redrawn;
+  layout.redrawn = (layout.cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
+                   (layout.frames.Width() > 0.0f && m_systemInfo.Redrew());
+  return layout;
+}
 
+void CDebugRenderer::RenderGraphics(const CRect& view, const GraphicsLayout& layout)
+{
+  const CSize& cores = layout.cores;
+  const CSize& frames = layout.frames;
+  if (cores.Width() <= 0.0f && frames.Width() <= 0.0f)
+    return;
+
+  const float margin = layout.margin;
   const float gap = cores.Height() > 0.0f && frames.Height() > 0.0f ? margin : 0.0f;
-  float y = bottom ? view.y2 - margin - (cores.Height() + gap + frames.Height()) : view.y1 + margin;
-  const auto x = [&](float width) { return right ? view.x2 - margin - width : view.x1 + margin; };
+  float y = layout.bottom ? view.y2 - margin - (cores.Height() + gap + frames.Height())
+                          : view.y1 + margin;
+  const auto x = [&](float width)
+  { return layout.right ? view.x2 - margin - width : view.x1 + margin; };
   if (cores.Width() > 0.0f)
   {
     m_coreUsage.RenderAt({x(cores.Width()), y});
@@ -258,7 +268,6 @@ bool CDebugRenderer::RenderGraphics(const CRect& view)
   }
   if (frames.Width() > 0.0f)
     m_systemInfo.RenderAt({x(frames.Width()), y});
-  return redrawn;
 }
 
 void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
@@ -271,12 +280,18 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
   bool redrawn = false;
   if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
   {
+    // When the CPU or frame time graphic is drawn again in this frame, new packets in the frame
+    // size graph wait for the next frame, so both don't add up to one slow frame. The frame size
+    // graph is still rendered first, below the other graphics.
+    const GraphicsLayout layout = PrepareGraphics(view);
+    redrawn = layout.redrawn;
     if (m_showFrameGraph)
     {
-      redrawn = m_frameGraph.Render(view);
-      m_graphTime = std::chrono::steady_clock::now() - graphicsStart;
+      const auto start = std::chrono::steady_clock::now();
+      redrawn = m_frameGraph.Render(view, !layout.redrawn) || redrawn;
+      m_graphTime = std::chrono::steady_clock::now() - start;
     }
-    redrawn = RenderGraphics(view) || redrawn;
+    RenderGraphics(view, layout);
   }
   m_graphicsTime = std::chrono::steady_clock::now() - graphicsStart;
   m_overlayRenderer.SetGraphicsRedrawn(redrawn);
