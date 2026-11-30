@@ -157,6 +157,7 @@ std::string CDebugCoreUsage::GetSummary() const
 CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
 {
   m_scale = 0.0f;
+  m_redrew = false;
   if (graph == Graph::OFF || m_history.empty() || view.IsEmpty())
     return {};
 
@@ -194,6 +195,7 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
                       reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
     m_changed = false;
     m_drawnGraph = graph;
+    m_redrew = true;
   }
 
   m_scale = scale;

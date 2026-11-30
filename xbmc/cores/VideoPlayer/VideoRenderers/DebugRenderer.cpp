@@ -211,7 +211,7 @@ void CDebugRenderer::SetLines(std::vector<std::string> lines)
   m_overlayRenderer.SetTextChanged();
 }
 
-void CDebugRenderer::RenderGraphics(const CRect& view)
+bool CDebugRenderer::RenderGraphics(const CRect& view)
 {
   const auto& advancedSettings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
   const float size = static_cast<float>(advancedSettings->m_videoDebugGraphicsSize) / 100;
@@ -239,8 +239,10 @@ void CDebugRenderer::RenderGraphics(const CRect& view)
     const float used = cores.Height() > 0.0f ? cores.Height() + margin : 0.0f;
     frames = m_systemInfo.Prepare(view, size, scale, view.Height() - used - 2 * margin);
   }
+  const bool redrawn = (cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
+                       (frames.Width() > 0.0f && m_systemInfo.Redrew());
   if (cores.Width() <= 0.0f && frames.Width() <= 0.0f)
-    return;
+    return redrawn;
 
   const float gap = cores.Height() > 0.0f && frames.Height() > 0.0f ? margin : 0.0f;
   float y = bottom ? view.y2 - margin - (cores.Height() + gap + frames.Height()) : view.y1 + margin;
@@ -252,6 +254,7 @@ void CDebugRenderer::RenderGraphics(const CRect& view)
   }
   if (frames.Width() > 0.0f)
     m_systemInfo.RenderAt({x(frames.Width()), y});
+  return redrawn;
 }
 
 void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
@@ -260,13 +263,15 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
     return;
 
   const auto graphicsStart = std::chrono::steady_clock::now();
+  bool redrawn = false;
   if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
   {
     if (m_showFrameGraph)
-      m_frameGraph.Render(view);
-    RenderGraphics(view);
+      redrawn = m_frameGraph.Render(view);
+    redrawn = RenderGraphics(view) || redrawn;
   }
   m_graphicsTime = std::chrono::steady_clock::now() - graphicsStart;
+  m_overlayRenderer.SetGraphicsRedrawn(redrawn);
 
   m_overlayRenderer.SetVideoRect(src, dst, view);
   m_overlayRenderer.Render(0);
@@ -314,9 +319,18 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
         GetRenderOptions(ovAss, *m_debugOverlayStyle, resolution)};
 
     // Laying out the text and uploading it as a texture is the overlay's largest cost, so it is
-    // only done when the text or the frame it is drawn in changed
-    if (m_textChanged || rOpts != m_textOpts)
+    // only done when the text or the frame it is drawn in changed. New text waits while a graphic
+    // is drawn again in the same frame, so both don't add up to one slow frame, but only a few
+    // frames, so the text stays current.
+    constexpr unsigned int MAX_TEXT_WAIT = 3;
+    if (m_textChanged && m_text && m_graphicsRedrawn && m_textWaited < MAX_TEXT_WAIT &&
+        rOpts == m_textOpts)
     {
+      ++m_textWaited;
+    }
+    else if (m_textChanged || rOpts != m_textOpts)
+    {
+      m_textWaited = 0;
       int changes = 0;
       ASS_Image* images =
           ovAss.GetLibassHandler()->RenderImage(e.pts, rOpts, m_debugOverlayStyle, &changes);

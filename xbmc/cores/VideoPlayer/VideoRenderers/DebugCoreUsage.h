@@ -45,6 +45,8 @@ public:
   //! Draw the graphic into its texture at size (1 = normal) if it changed, fitting it into view.
   //! Returns its size on screen, empty if there is nothing to show.
   CSize Prepare(const CRect& view, Graph graph, float size);
+  //! Whether the last Prepare() drew the graphic again and uploaded it
+  bool Redrew() const { return m_redrew; }
   //! Show the prepared graphic with its top left corner at position
   void RenderAt(const CPoint& position) const;
   //! The scale of the prepared graphic, 0 if none
@@ -61,6 +63,7 @@ private:
   std::vector<std::vector<float>> m_history;
   int m_total{0};
   bool m_changed{false};
+  bool m_redrew{false};
 
   Graph m_drawnGraph{Graph::OFF};
   float m_scale{0.0f};

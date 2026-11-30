@@ -216,10 +216,10 @@ std::string CDebugFrameGraph::GetLegend() const
       audio);
 }
 
-void CDebugFrameGraph::Render(const CRect& view)
+bool CDebugFrameGraph::Render(const CRect& view)
 {
   if (m_frames.frames.empty() || view.IsEmpty())
-    return;
+    return false;
 
   const unsigned int width =
       std::min(static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX);
@@ -240,7 +240,7 @@ void CDebugFrameGraph::Render(const CRect& view)
       if (!m_strips.back())
       {
         m_strips.clear();
-        return;
+        return false;
       }
     }
     m_stripChanged.assign(m_strips.size(), false);
@@ -249,10 +249,12 @@ void CDebugFrameGraph::Render(const CRect& view)
 
   DrawChanged();
 
+  bool uploaded = false;
   for (size_t i = 0; i < m_strips.size(); ++i)
   {
     if (!m_stripChanged[i])
       continue;
+    uploaded = true;
     const unsigned int x = static_cast<unsigned int>(i) * STRIP_WIDTH;
     m_strips[i]->Update(m_strips[i]->GetWidth(), height, width * 4, XB_FMT_A8R8G8B8,
                         reinterpret_cast<const unsigned char*>(m_pixels.data() + x), false);
@@ -289,6 +291,7 @@ void CDebugFrameGraph::Render(const CRect& view)
       CGUITexture::DrawQuad(restRect, 0xFFFFFFFF, m_strips[i].get(), &restCoords, -1.0f);
     }
   }
+  return uploaded;
 }
 
 void CDebugFrameGraph::Reset()
