@@ -37,7 +37,8 @@ constexpr uint32_t COLOR_AUDIO = 0xFFFF6AD5;
 constexpr double LOG_MIN = 4e3;
 constexpr double LOG_MAX = 4e6;
 constexpr unsigned int SWEEP_GAP = 16;
-constexpr unsigned int STRIP_WIDTH = 256;
+// An update usually changes about 30 columns, and each changed strip is uploaded whole
+constexpr unsigned int STRIP_WIDTH = 64;
 constexpr auto UPDATE_INTERVAL = std::chrono::milliseconds(250);
 constexpr double AUDIO_BAND_SPLIT = 0.78; //!< share of the height for the video in band mode
 
