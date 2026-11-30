@@ -80,11 +80,13 @@ private:
   std::chrono::nanoseconds m_graphicsSum{0};
   std::chrono::nanoseconds m_overlayMax{0};
   std::chrono::nanoseconds m_graphicsMax{0};
+  std::chrono::nanoseconds m_textMax{0}; //!< everything but the graphics
   unsigned int m_overlayFrames{0};
   float m_overlayMs{-1.0f}; //!< per frame over the last second, negative if not known yet
   float m_graphicsMs{-1.0f};
   float m_overlayMaxMs{0.0f}; //!< the slowest frame over the last second
   float m_graphicsMaxMs{0.0f};
+  float m_textMaxMs{0.0f};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
