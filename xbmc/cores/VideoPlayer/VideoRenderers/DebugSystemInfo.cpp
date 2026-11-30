@@ -501,7 +501,7 @@ void CDebugSystemInfo::Reset()
   m_graphicsMs = -1.0f;
   m_history = {};
   m_redrawDue = false;
-  m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
+  m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
   m_clockKHz.clear();
   m_thermal.reset();
   m_thermalHeadroom = -1.0f;
