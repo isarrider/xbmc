@@ -232,6 +232,7 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_overlayMax = {};
     m_graphicsMax = {};
     m_textMax = {};
+    m_graphicMax = {};
     m_overlayFrames = 0;
     m_lastSample = now;
     return;
@@ -248,12 +249,15 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_overlayMaxMs = std::chrono::duration<float, std::milli>(m_overlayMax).count();
     m_graphicsMaxMs = std::chrono::duration<float, std::milli>(m_graphicsMax).count();
     m_textMaxMs = std::chrono::duration<float, std::milli>(m_textMax).count();
+    for (size_t i = 0; i < m_graphicMax.size(); ++i)
+      m_graphicMaxMs[i] = std::chrono::duration<float, std::milli>(m_graphicMax[i]).count();
   }
   m_overlaySum = {};
   m_graphicsSum = {};
   m_overlayMax = {};
   m_graphicsMax = {};
   m_textMax = {};
+  m_graphicMax = {};
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
@@ -357,13 +361,19 @@ std::string CDebugSystemInfo::GetSystemSummary() const
 }
 
 void CDebugSystemInfo::AddOverlayTime(std::chrono::nanoseconds total,
-                                      std::chrono::nanoseconds graphics)
+                                      std::chrono::nanoseconds graphics,
+                                      std::chrono::nanoseconds graph,
+                                      std::chrono::nanoseconds cpu,
+                                      std::chrono::nanoseconds frames)
 {
   m_overlaySum += total;
   m_graphicsSum += graphics;
   m_overlayMax = std::max(m_overlayMax, total);
   m_graphicsMax = std::max(m_graphicsMax, graphics);
   m_textMax = std::max(m_textMax, total - graphics);
+  m_graphicMax[0] = std::max(m_graphicMax[0], graph);
+  m_graphicMax[1] = std::max(m_graphicMax[1], cpu);
+  m_graphicMax[2] = std::max(m_graphicMax[2], frames);
   ++m_overlayFrames;
 }
 
@@ -389,9 +399,11 @@ std::string CDebugSystemInfo::GetFrameSummary() const
   }
   // The overlay's own share of the frame time, i.e. what it adds to the values above
   if (m_overlayMs >= 0.0f)
-    summary += StringUtils::Format(
-        "  overlay {:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, max {:.1f})",
-        m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs, m_graphicsMaxMs);
+    summary +=
+        StringUtils::Format("  overlay {:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, "
+                            "max {:.1f}: graph {:.1f}, cpu {:.1f}, frames {:.1f})",
+                            m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs, m_graphicsMaxMs,
+                            m_graphicMaxMs[0], m_graphicMaxMs[1], m_graphicMaxMs[2]);
   return summary;
 }
 
@@ -469,6 +481,7 @@ void CDebugSystemInfo::Reset()
   m_overlayMax = {};
   m_graphicsMax = {};
   m_textMax = {};
+  m_graphicMax = {};
   m_overlayFrames = 0;
   m_overlayMs = -1.0f;
   m_graphicsMs = -1.0f;

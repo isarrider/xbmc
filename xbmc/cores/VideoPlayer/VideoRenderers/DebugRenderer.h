@@ -37,7 +37,7 @@ public:
   //! The render thread's time for the overlay in this frame, from gathering the info to Render()
   void AddOverlayTime(std::chrono::nanoseconds total)
   {
-    m_systemInfo.AddOverlayTime(total, m_graphicsTime);
+    m_systemInfo.AddOverlayTime(total, m_graphicsTime, m_graphTime, m_cpuTime, m_framesTime);
   }
   void Flush();
 
@@ -79,6 +79,10 @@ protected:
   CDebugSystemInfo m_systemInfo;
   bool m_systemGraph{false};
   std::chrono::nanoseconds m_graphicsTime{0}; //!< of the last Render()
+  //! Of the frame size, CPU and frame time graphics in the last Render(), each drawn and uploaded
+  std::chrono::nanoseconds m_graphTime{0};
+  std::chrono::nanoseconds m_cpuTime{0};
+  std::chrono::nanoseconds m_framesTime{0};
   bool m_showFrameGraph{false};
 
 private:

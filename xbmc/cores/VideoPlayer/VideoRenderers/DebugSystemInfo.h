@@ -10,6 +10,7 @@
 
 #include "utils/Geometry.h"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -35,7 +36,11 @@ public:
   //! timeFrames: whether the frame times are needed, i.e. their line or graphic is shown
   void Update(bool timeFrames);
   //! Add the render thread's time for the overlay in one frame, in total and for its graphics
-  void AddOverlayTime(std::chrono::nanoseconds total, std::chrono::nanoseconds graphics);
+  void AddOverlayTime(std::chrono::nanoseconds total,
+                      std::chrono::nanoseconds graphics,
+                      std::chrono::nanoseconds graph,
+                      std::chrono::nanoseconds cpu,
+                      std::chrono::nanoseconds frames);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
   std::string GetSystemSummary() const;
   //! e.g. "3.2 ms, max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
@@ -83,12 +88,15 @@ private:
   std::chrono::nanoseconds m_overlayMax{0};
   std::chrono::nanoseconds m_graphicsMax{0};
   std::chrono::nanoseconds m_textMax{0}; //!< everything but the graphics
+  //! Of the frame size, CPU and frame time graphics
+  std::array<std::chrono::nanoseconds, 3> m_graphicMax{};
   unsigned int m_overlayFrames{0};
   float m_overlayMs{-1.0f}; //!< per frame over the last second, negative if not known yet
   float m_graphicsMs{-1.0f};
   float m_overlayMaxMs{0.0f}; //!< the slowest frame over the last second
   float m_graphicsMaxMs{0.0f};
   float m_textMaxMs{0.0f};
+  std::array<float, 3> m_graphicMaxMs{};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
