@@ -550,9 +550,18 @@ void CDebugSystemInfo::Draw(float scale)
   {
     for (int y = std::max(y1, 0); y < std::min(y2, h); ++y)
     {
-      for (int x = std::max(x1, 0); x < std::min(x2, w); ++x)
+      uint32_t* const row = m_pixels.data() + static_cast<size_t>(y) * w;
+      const int from = std::max(x1, 0);
+      const int to = std::min(x2, w);
+      // An opaque colour simply replaces the pixels
+      if ((color >> 24) == 0xFF)
       {
-        uint32_t& pixel = m_pixels[static_cast<size_t>(y) * w + x];
+        std::fill(row + from, row + std::max(from, to), color);
+        continue;
+      }
+      for (int x = from; x < to; ++x)
+      {
+        uint32_t& pixel = row[x];
         if (pixel != lastDst || color != lastColor)
         {
           lastDst = pixel;
