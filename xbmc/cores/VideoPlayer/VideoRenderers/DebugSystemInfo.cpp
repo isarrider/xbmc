@@ -233,6 +233,7 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_graphicsMax = {};
     m_textMax = {};
     m_graphicMax = {};
+    m_graphicMaxDraw = {};
     m_overlayFrames = 0;
     m_lastSample = now;
     return;
@@ -250,7 +251,10 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_graphicsMaxMs = std::chrono::duration<float, std::milli>(m_graphicsMax).count();
     m_textMaxMs = std::chrono::duration<float, std::milli>(m_textMax).count();
     for (size_t i = 0; i < m_graphicMax.size(); ++i)
+    {
       m_graphicMaxMs[i] = std::chrono::duration<float, std::milli>(m_graphicMax[i]).count();
+      m_graphicMaxDrawMs[i] = std::chrono::duration<float, std::milli>(m_graphicMaxDraw[i]).count();
+    }
   }
   m_overlaySum = {};
   m_graphicsSum = {};
@@ -258,6 +262,7 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_graphicsMax = {};
   m_textMax = {};
   m_graphicMax = {};
+  m_graphicMaxDraw = {};
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
@@ -367,18 +372,22 @@ std::string CDebugSystemInfo::GetSystemSummary() const
 
 void CDebugSystemInfo::AddOverlayTime(std::chrono::nanoseconds total,
                                       std::chrono::nanoseconds graphics,
-                                      std::chrono::nanoseconds graph,
-                                      std::chrono::nanoseconds cpu,
-                                      std::chrono::nanoseconds frames)
+                                      const std::array<std::chrono::nanoseconds, 3>& graphic,
+                                      const std::array<std::chrono::nanoseconds, 3>& draw)
 {
   m_overlaySum += total;
   m_graphicsSum += graphics;
   m_overlayMax = std::max(m_overlayMax, total);
   m_graphicsMax = std::max(m_graphicsMax, graphics);
   m_textMax = std::max(m_textMax, total - graphics);
-  m_graphicMax[0] = std::max(m_graphicMax[0], graph);
-  m_graphicMax[1] = std::max(m_graphicMax[1], cpu);
-  m_graphicMax[2] = std::max(m_graphicMax[2], frames);
+  for (size_t i = 0; i < graphic.size(); ++i)
+  {
+    if (graphic[i] > m_graphicMax[i])
+    {
+      m_graphicMax[i] = graphic[i];
+      m_graphicMaxDraw[i] = draw[i];
+    }
+  }
   ++m_overlayFrames;
 }
 
@@ -419,17 +428,20 @@ std::string CDebugSystemInfo::GetOverlaySummary() const
   if (m_overlayMs < 0.0f)
     return {};
 
-  return StringUtils::Format("{:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, max {:.1f}: "
-                             "graph {:.1f}, cpu {:.1f}, frames {:.1f})",
-                             m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs,
-                             m_graphicsMaxMs, m_graphicMaxMs[0], m_graphicMaxMs[1],
-                             m_graphicMaxMs[2]);
+  // Each graphic's slowest frame and the part of it spent drawing, the rest is mostly the upload
+  return StringUtils::Format(
+      "{:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, max {:.1f}: graph {:.1f} (draw "
+      "{:.1f}), cpu {:.1f} (draw {:.1f}), frames {:.1f} (draw {:.1f}))",
+      m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs, m_graphicsMaxMs, m_graphicMaxMs[0],
+      m_graphicMaxDrawMs[0], m_graphicMaxMs[1], m_graphicMaxDrawMs[1], m_graphicMaxMs[2],
+      m_graphicMaxDrawMs[2]);
 }
 
 CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, float maxHeight)
 {
   m_scale = 0.0f;
   m_redrew = false;
+  m_drawTime = {};
   if (m_history.empty() || m_budgetMs <= 0.0f || view.IsEmpty())
     return {};
 
@@ -465,7 +477,9 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
   else if (m_changed)
   {
     m_redrawDue = false;
+    const auto drawStart = std::chrono::steady_clock::now();
     Draw(scale);
+    m_drawTime = std::chrono::steady_clock::now() - drawStart;
     m_texture->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
                       reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
     m_changed = false;
@@ -501,6 +515,7 @@ void CDebugSystemInfo::Reset()
   m_graphicsMax = {};
   m_textMax = {};
   m_graphicMax = {};
+  m_graphicMaxDraw = {};
   m_overlayFrames = 0;
   m_overlayMs = -1.0f;
   m_graphicsMs = -1.0f;

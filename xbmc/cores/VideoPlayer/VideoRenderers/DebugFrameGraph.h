@@ -42,6 +42,8 @@ public:
   //! Returns whether parts of the graph were drawn again and uploaded. Without update, new packets
   //! wait for a later call, unless the graph has to be drawn anew.
   bool Render(const CRect& view, bool update = true);
+  //! The part of the last Render() spent drawing the pixels, the rest is mostly the upload
+  std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
   //! Free the frames, pixels and textures, e.g. when the overlay is closed
   void Reset();
 
@@ -79,6 +81,7 @@ private:
 
   std::chrono::steady_clock::time_point m_lastUpdate;
   uint64_t m_drawnCount{0}; //!< m_frames.count when the graph was last drawn
+  std::chrono::nanoseconds m_drawTime{0};
   double m_drawnLinearMax{0.0};
   double m_drawnAudioMax{0.0};
   //! The strongest second's last packet, counted like m_frames.count, and its marker's columns

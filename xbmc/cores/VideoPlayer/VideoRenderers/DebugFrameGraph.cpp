@@ -219,6 +219,7 @@ std::string CDebugFrameGraph::GetLegend() const
 
 bool CDebugFrameGraph::Render(const CRect& view, bool update)
 {
+  m_drawTime = {};
   if (m_frames.frames.empty() || view.IsEmpty())
     return false;
 
@@ -249,7 +250,11 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   }
 
   if (update || m_redrawAll)
+  {
+    const auto drawStart = std::chrono::steady_clock::now();
     DrawChanged();
+    m_drawTime = std::chrono::steady_clock::now() - drawStart;
+  }
 
   bool uploaded = false;
   for (size_t i = 0; i < m_strips.size(); ++i)

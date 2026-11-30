@@ -37,7 +37,8 @@ public:
   //! The render thread's time for the overlay in this frame, from gathering the info to Render()
   void AddOverlayTime(std::chrono::nanoseconds total)
   {
-    m_systemInfo.AddOverlayTime(total, m_graphicsTime, m_graphTime, m_cpuTime, m_framesTime);
+    m_systemInfo.AddOverlayTime(total, m_graphicsTime, {m_graphTime, m_cpuTime, m_framesTime},
+                                {m_graphDraw, m_cpuDraw, m_framesDraw});
   }
   void Flush();
 
@@ -83,6 +84,10 @@ protected:
   std::chrono::nanoseconds m_graphTime{0};
   std::chrono::nanoseconds m_cpuTime{0};
   std::chrono::nanoseconds m_framesTime{0};
+  //! The part of each of those spent drawing the pixels
+  std::chrono::nanoseconds m_graphDraw{0};
+  std::chrono::nanoseconds m_cpuDraw{0};
+  std::chrono::nanoseconds m_framesDraw{0};
   bool m_showFrameGraph{false};
 
 private:

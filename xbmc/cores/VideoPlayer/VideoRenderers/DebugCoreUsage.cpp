@@ -158,6 +158,7 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
 {
   m_scale = 0.0f;
   m_redrew = false;
+  m_drawTime = {};
   if (graph == Graph::OFF || m_history.empty() || view.IsEmpty())
     return {};
 
@@ -190,7 +191,9 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
 
   if (m_changed || graph != m_drawnGraph)
   {
+    const auto drawStart = std::chrono::steady_clock::now();
     Draw(graph, scale);
+    m_drawTime = std::chrono::steady_clock::now() - drawStart;
     m_texture->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
                       reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
     m_changed = false;

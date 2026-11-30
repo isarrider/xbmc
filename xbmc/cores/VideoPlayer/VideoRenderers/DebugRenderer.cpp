@@ -243,6 +243,7 @@ CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view
     const auto start = std::chrono::steady_clock::now();
     layout.cores = m_coreUsage.Prepare(view, m_coreGraph, size);
     m_cpuTime = std::chrono::steady_clock::now() - start;
+    m_cpuDraw = m_coreUsage.DrawTime();
     scale = m_coreUsage.GetScale();
   }
   const float baseScale = std::max(view.Height() / 1080.0f, 0.5f) * size;
@@ -255,6 +256,7 @@ CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view
     layout.frames =
         m_systemInfo.Prepare(view, size, scale, view.Height() - used - 2 * layout.margin);
     m_framesTime = std::chrono::steady_clock::now() - start;
+    m_framesDraw = m_systemInfo.DrawTime();
   }
   layout.redrawn = (layout.cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
                    (layout.frames.Width() > 0.0f && m_systemInfo.Redrew());
@@ -290,6 +292,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
 
   const auto graphicsStart = std::chrono::steady_clock::now();
   m_graphTime = m_cpuTime = m_framesTime = {};
+  m_graphDraw = m_cpuDraw = m_framesDraw = {};
   bool redrawn = false;
   if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
   {
@@ -303,6 +306,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
       const auto start = std::chrono::steady_clock::now();
       redrawn = m_frameGraph.Render(view, !layout.redrawn) || redrawn;
       m_graphTime = std::chrono::steady_clock::now() - start;
+      m_graphDraw = m_frameGraph.DrawTime();
     }
     RenderGraphics(view, layout);
   }

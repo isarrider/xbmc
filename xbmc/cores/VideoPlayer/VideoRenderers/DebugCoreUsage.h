@@ -47,6 +47,8 @@ public:
   CSize Prepare(const CRect& view, Graph graph, float size);
   //! Whether the last Prepare() drew the graphic again and uploaded it
   bool Redrew() const { return m_redrew; }
+  //! The part of the last Prepare() spent drawing the pixels, the rest is mostly the upload
+  std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
   //! Show the prepared graphic with its top left corner at position
   void RenderAt(const CPoint& position) const;
   //! The scale of the prepared graphic, 0 if none
@@ -64,6 +66,7 @@ private:
   int m_total{0};
   bool m_changed{false};
   bool m_redrew{false};
+  std::chrono::nanoseconds m_drawTime{0};
 
   Graph m_drawnGraph{Graph::OFF};
   float m_scale{0.0f};
