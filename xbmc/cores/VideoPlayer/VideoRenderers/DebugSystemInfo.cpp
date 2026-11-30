@@ -393,6 +393,7 @@ std::string CDebugSystemInfo::GetFrameSummary() const
 CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, float maxHeight)
 {
   m_scale = 0.0f;
+  m_redrew = false;
   if (m_history.empty() || m_budgetMs <= 0.0f || view.IsEmpty())
     return {};
 
@@ -432,6 +433,7 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
     m_texture->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
                       reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
     m_changed = false;
+    m_redrew = true;
   }
 
   m_scale = scale;

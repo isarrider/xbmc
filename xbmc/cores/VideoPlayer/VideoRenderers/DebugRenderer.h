@@ -52,6 +52,8 @@ protected:
     void ResetStyle() { m_debugOverlayStyle.reset(); }
     //! Lay out the text again with the next Render(), because it changed
     void SetTextChanged() { m_textChanged = true; }
+    //! A graphic was drawn again in this frame, so new text should wait for the next frame
+    void SetGraphicsRedrawn(bool redrawn) { m_graphicsRedrawn = redrawn; }
     //! Free the laid out text, e.g. when the overlay is closed
     void ResetText();
 
@@ -65,6 +67,8 @@ protected:
     std::shared_ptr<OVERLAY::COverlay> m_text;
     KODI::SUBTITLES::STYLE::renderOpts m_textOpts{};
     bool m_textChanged{true};
+    bool m_graphicsRedrawn{false};
+    unsigned int m_textWaited{0}; //!< frames the new text has waited for a frame without graphics
   };
 
   CRenderer m_overlayRenderer;
@@ -79,7 +83,8 @@ protected:
 
 private:
   //! The CPU and frame time graphics, stacked in the configured corner
-  void RenderGraphics(const CRect& view);
+  //! Returns whether a graphic was drawn again and uploaded
+  bool RenderGraphics(const CRect& view);
   //! Give libass the lines, unless they are the ones it already has
   void SetLines(std::vector<std::string> lines);
 

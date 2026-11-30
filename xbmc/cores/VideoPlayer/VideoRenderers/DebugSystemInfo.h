@@ -44,6 +44,8 @@ public:
   //! maxScale (0 for no limit) to line up with the CPU graphic, and at most maxHeight high.
   //! Returns its size on screen, empty if there is nothing to show.
   CSize Prepare(const CRect& view, float size, float maxScale, float maxHeight);
+  //! Whether the last Prepare() drew the graphic again and uploaded it
+  bool Redrew() const { return m_redrew; }
   //! Show the prepared graphic with its top left corner at position
   void RenderAt(const CPoint& position) const;
   //! The scale of the prepared graphic, 0 if none
@@ -90,6 +92,7 @@ private:
   std::vector<Sample> m_history;
   bool m_changed{false};
   bool m_redrawDue{false};
+  bool m_redrew{false};
 
   struct Thermal;
   std::unique_ptr<Thermal> m_thermal;
