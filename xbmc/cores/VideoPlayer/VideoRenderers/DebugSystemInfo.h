@@ -66,6 +66,7 @@ private:
     float gpuMs; //!< negative if not available
     float busyPercent; //!< share of the second the render thread spent on frames
     float gpuPercent; //!< share of the second the GPU spent on Kodi's frames, negative if unknown
+    int overBudget; //!< frames that took longer than the budget
   };
 
   void ReadClusters();
@@ -97,7 +98,7 @@ private:
   float m_graphicsMaxMs{0.0f};
   float m_textMaxMs{0.0f};
   std::array<float, 3> m_graphicMaxMs{};
-  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f};
+  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
   bool m_changed{false};

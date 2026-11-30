@@ -261,11 +261,16 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
+  KODI::DEBUG_FRAME_TIME::SetBudget(m_budgetMs);
   // Time per frame times the frames drawn in this second gives the share of the second
   const float busyMs = frames.averageMs * static_cast<float>(frames.frames);
   const float gpuBusyMs = frames.gpuMs * static_cast<float>(frames.frames);
-  m_current = {frames.averageMs, frames.maxMs, frames.gpuMs, 100.0f * busyMs / elapsedMs,
-               frames.gpuMs >= 0.0f ? 100.0f * gpuBusyMs / elapsedMs : -1.0f};
+  m_current = {frames.averageMs,
+               frames.maxMs,
+               frames.gpuMs,
+               100.0f * busyMs / elapsedMs,
+               frames.gpuMs >= 0.0f ? 100.0f * gpuBusyMs / elapsedMs : -1.0f,
+               frames.overBudget};
   if (frames.frames > 0)
   {
     m_history.push_back(m_current);
@@ -382,11 +387,20 @@ std::string CDebugSystemInfo::GetFrameSummary() const
   if (m_budgetMs <= 0.0f || m_current.maxMs <= 0.0f)
     return {};
 
+  // A single slow frame can be a stray one, how many there are says how often the picture stutters
+  constexpr size_t OVER_BUDGET_SECONDS = 10;
+  int overBudget = 0;
+  for (size_t i = m_history.size() - std::min(m_history.size(), OVER_BUDGET_SECONDS);
+       i < m_history.size(); ++i)
+    overBudget += m_history[i].overBudget;
+
   std::string summary = StringUtils::Format(
-      "{}{:.1f}{} ms, max {}{:.1f}{} of {:.1f} ms, {}{:.0f}%{} busy",
+      "{}{:.1f}{} ms, max {}{:.1f}{} of {:.1f} ms, {}{} over{} ({} in {} s), {}{:.0f}%{} busy",
       BudgetAss(m_current.averageMs, m_budgetMs), m_current.averageMs, ASS_RESET,
       BudgetAss(m_current.maxMs, m_budgetMs), m_current.maxMs, ASS_RESET, m_budgetMs,
-      BudgetAss(m_current.busyPercent, 100.0f), m_current.busyPercent, ASS_RESET);
+      m_current.overBudget > 0 ? ASS_HIGH : ASS_LOW, m_current.overBudget, ASS_RESET, overBudget,
+      OVER_BUDGET_SECONDS, BudgetAss(m_current.busyPercent, 100.0f), m_current.busyPercent,
+      ASS_RESET);
   if (m_current.gpuMs >= 0.0f || m_gpuMHz > 0)
   {
     summary += "  GPU";

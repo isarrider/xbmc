@@ -21,11 +21,14 @@ struct Stats
   int frames{0};
   float averageMs{0.0f}; //!< render thread time per frame
   float maxMs{0.0f};
+  int overBudget{0}; //!< frames that took longer than the budget
   float gpuMs{-1.0f}; //!< GPU time per frame, negative if not available
 };
 
 //! Measure from the next frame on, or stop and free the GPU queries
 void SetEnabled(bool enabled);
+//! Count the frames that take longer than this, e.g. a refresh interval
+void SetBudget(float ms);
 //! Call right after the render system began the frame
 void BeginFrame();
 //! Call right before the render system ends the frame, before it is presented
