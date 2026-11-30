@@ -119,6 +119,8 @@ private:
   float m_scale{0.0f};
   unsigned int m_width{0};
   unsigned int m_height{0};
+  //! The texture is drawn this many times larger on screen
+  int m_upscale{1};
   std::vector<uint32_t> m_pixels;
   std::unique_ptr<CTexture> m_texture;
 };
