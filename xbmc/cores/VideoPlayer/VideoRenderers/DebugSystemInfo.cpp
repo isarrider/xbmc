@@ -231,6 +231,7 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_graphicsSum = {};
     m_overlayMax = {};
     m_graphicsMax = {};
+    m_textMax = {};
     m_overlayFrames = 0;
     m_lastSample = now;
     return;
@@ -246,11 +247,13 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_graphicsMs = std::chrono::duration<float, std::milli>(m_graphicsSum).count() / frameCount;
     m_overlayMaxMs = std::chrono::duration<float, std::milli>(m_overlayMax).count();
     m_graphicsMaxMs = std::chrono::duration<float, std::milli>(m_graphicsMax).count();
+    m_textMaxMs = std::chrono::duration<float, std::milli>(m_textMax).count();
   }
   m_overlaySum = {};
   m_graphicsSum = {};
   m_overlayMax = {};
   m_graphicsMax = {};
+  m_textMax = {};
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
@@ -360,6 +363,7 @@ void CDebugSystemInfo::AddOverlayTime(std::chrono::nanoseconds total,
   m_graphicsSum += graphics;
   m_overlayMax = std::max(m_overlayMax, total);
   m_graphicsMax = std::max(m_graphicsMax, graphics);
+  m_textMax = std::max(m_textMax, total - graphics);
   ++m_overlayFrames;
 }
 
@@ -385,8 +389,9 @@ std::string CDebugSystemInfo::GetFrameSummary() const
   }
   // The overlay's own share of the frame time, i.e. what it adds to the values above
   if (m_overlayMs >= 0.0f)
-    summary += StringUtils::Format("  overlay {:.1f} ms, max {:.1f} (graphics {:.1f}, max {:.1f})",
-                                   m_overlayMs, m_overlayMaxMs, m_graphicsMs, m_graphicsMaxMs);
+    summary += StringUtils::Format(
+        "  overlay {:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, max {:.1f})",
+        m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs, m_graphicsMaxMs);
   return summary;
 }
 
@@ -461,6 +466,7 @@ void CDebugSystemInfo::Reset()
   m_graphicsSum = {};
   m_overlayMax = {};
   m_graphicsMax = {};
+  m_textMax = {};
   m_overlayFrames = 0;
   m_overlayMs = -1.0f;
   m_graphicsMs = -1.0f;
