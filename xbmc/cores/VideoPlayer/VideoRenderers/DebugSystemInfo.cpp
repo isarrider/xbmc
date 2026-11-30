@@ -411,14 +411,19 @@ std::string CDebugSystemInfo::GetFrameSummary() const
     if (m_gpuMHz > 0)
       summary += StringUtils::Format(" @ {} MHz", m_gpuMHz);
   }
-  // The overlay's own share of the frame time, i.e. what it adds to the values above
-  if (m_overlayMs >= 0.0f)
-    summary +=
-        StringUtils::Format("  overlay {:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, "
-                            "max {:.1f}: graph {:.1f}, cpu {:.1f}, frames {:.1f})",
-                            m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs, m_graphicsMaxMs,
-                            m_graphicMaxMs[0], m_graphicMaxMs[1], m_graphicMaxMs[2]);
   return summary;
+}
+
+std::string CDebugSystemInfo::GetOverlaySummary() const
+{
+  if (m_overlayMs < 0.0f)
+    return {};
+
+  return StringUtils::Format("{:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, max {:.1f}: "
+                             "graph {:.1f}, cpu {:.1f}, frames {:.1f})",
+                             m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs,
+                             m_graphicsMaxMs, m_graphicMaxMs[0], m_graphicMaxMs[1],
+                             m_graphicMaxMs[2]);
 }
 
 CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, float maxHeight)

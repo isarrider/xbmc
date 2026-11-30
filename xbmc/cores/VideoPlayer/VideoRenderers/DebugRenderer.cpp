@@ -146,9 +146,12 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   }
   if (advancedSettings->m_videoDebugFrames)
   {
+    // The overlay's own time gets a line of its own below, which is shown with the Frames line
     const std::string frameInfo = m_systemInfo.GetFrameSummary();
+    const std::string overlayInfo = m_systemInfo.GetOverlaySummary();
     if (!frameInfo.empty())
-      set("frames", "Frames: " + frameInfo);
+      set("frames",
+          "Frames: " + frameInfo + (overlayInfo.empty() ? "" : "\nOverlay: " + overlayInfo));
   }
 
   if (advancedSettings->m_videoDebugThreads)
@@ -165,17 +168,27 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
     if (advancedSettings->m_videoDebugLines & (1u << i))
       shown.push_back(&lines[i]);
   }
-  // Libass stacks bottom aligned lines upwards, so add them last to first to keep the order
-  if (advancedSettings->m_videoDebugTextPosition >= 2)
+  // Libass stacks bottom aligned lines upwards, so add them last to first to keep the order. A
+  // line can hold several, separated by newlines.
+  const bool bottom = advancedSettings->m_videoDebugTextPosition >= 2;
+  if (bottom)
     std::ranges::reverse(shown);
   std::vector<std::string> text;
   for (Line* line : shown)
   {
-    // Trailing spaces, e.g. after the VSync values, would get a box of their own with a text
-    // background
-    StringUtils::TrimRight(line->text);
-    if (line->always || !line->text.empty())
-      text.emplace_back(std::move(line->text));
+    std::vector<std::string> parts = StringUtils::Split(line->text, '\n');
+    if (parts.empty())
+      parts.emplace_back();
+    if (bottom)
+      std::ranges::reverse(parts);
+    for (std::string& part : parts)
+    {
+      // Trailing spaces, e.g. after the VSync values, would get a box of their own with a text
+      // background
+      StringUtils::TrimRight(part);
+      if (line->always || !part.empty())
+        text.emplace_back(std::move(part));
+    }
   }
   SetLines(std::move(text));
 }
