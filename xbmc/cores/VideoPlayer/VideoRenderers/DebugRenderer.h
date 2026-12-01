@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,10 +46,15 @@ public:
   void Flush();
 
 protected:
+  //! Lays out the text with libass on a thread of its own, as that can take longer than a frame
+  class CTextLayout;
+  struct TextImages;
+
   class CRenderer : public OVERLAY::CRenderer
   {
   public:
     CRenderer();
+    ~CRenderer() override;
     void Render(int idx, float depth = 1.0f) override;
     void CreateSubtitlesStyle();
     //! The style is created again from the settings when the overlay is next shown
@@ -59,6 +65,8 @@ protected:
     void SetGraphicsRedrawn(bool redrawn) { m_graphicsRedrawn = redrawn; }
     //! Free the laid out text, e.g. when the overlay is closed
     void ResetText();
+    //! How long libass took for the text that Render() last put on screen, once per layout
+    std::optional<std::chrono::nanoseconds> TakeLayoutTime();
 
   private:
     // Implementation of Observer
@@ -68,7 +76,12 @@ protected:
 
     //! The text as libass last laid it out, drawn again until the text or the frame changes
     std::shared_ptr<OVERLAY::COverlay> m_text;
+    //! The options the text was last requested for
     KODI::SUBTITLES::STYLE::renderOpts m_textOpts{};
+    std::unique_ptr<CTextLayout> m_layout;
+    //! A finished layout, which waits while a graphic was drawn again in the same frame
+    std::unique_ptr<TextImages> m_ready;
+    std::optional<std::chrono::nanoseconds> m_layoutTime;
     bool m_textChanged{true};
     bool m_graphicsRedrawn{false};
     unsigned int m_textWaited{0}; //!< frames the new text has waited for a frame without graphics

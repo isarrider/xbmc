@@ -16,6 +16,9 @@
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "settings/SubtitlesSettings.h"
+#include "threads/CriticalSection.h"
+#include "threads/Event.h"
+#include "threads/Thread.h"
 #include "utils/StringUtils.h"
 #include "utils/log.h"
 #include "windowing/GraphicContext.h"
@@ -23,8 +26,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cstring>
+#include <mutex>
 #include <string_view>
+#include <utility>
 #include <vector>
+
+#include <ass/ass.h>
 
 using namespace OVERLAY;
 
@@ -33,6 +41,124 @@ namespace
 //! Space around the CPU and frame time graphics, for a 1080 pixel high screen
 constexpr float GRAPHICS_MARGIN = 8.0f;
 } // namespace
+
+//! A copy of what libass laid out, which stays valid after libass lays out the next text
+struct CDebugRenderer::TextImages
+{
+  std::vector<ASS_Image> images; //!< linked through next, once complete
+  std::vector<std::vector<unsigned char>> bitmaps;
+  KODI::SUBTITLES::STYLE::renderOpts opts{};
+  bool changed{false}; //!< whether libass reported a change since the last layout handed over
+  std::chrono::nanoseconds time{0};
+
+  ASS_Image* First() { return images.empty() ? nullptr : images.data(); }
+};
+
+class CDebugRenderer::CTextLayout : private CThread
+{
+public:
+  CTextLayout() : CThread("DebugText") {}
+  ~CTextLayout() override { StopThread(true); }
+
+  //! Lay out the text for these options. A request that has not started yet is replaced.
+  void Request(std::shared_ptr<CDVDSubtitlesLibass> libass,
+               double pts,
+               const KODI::SUBTITLES::STYLE::renderOpts& opts,
+               std::shared_ptr<KODI::SUBTITLES::STYLE::style> style)
+  {
+    {
+      std::unique_lock lock(m_section);
+      m_request = Job{std::move(libass), pts, opts, std::move(style), m_generation};
+    }
+    if (!IsRunning())
+      Create();
+    m_requested.Set();
+  }
+
+  //! The newest finished layout, if there is one that was not taken yet
+  std::unique_ptr<TextImages> Take()
+  {
+    std::unique_lock lock(m_section);
+    return std::move(m_result);
+  }
+
+  //! Forget the requested text and drop a layout still running for it
+  void Cancel()
+  {
+    std::unique_lock lock(m_section);
+    m_request.reset();
+    m_result.reset();
+    ++m_generation;
+  }
+
+private:
+  struct Job
+  {
+    std::shared_ptr<CDVDSubtitlesLibass> libass;
+    double pts;
+    KODI::SUBTITLES::STYLE::renderOpts opts;
+    std::shared_ptr<KODI::SUBTITLES::STYLE::style> style;
+    unsigned int generation;
+  };
+
+  void Process() override
+  {
+    while (!m_bStop)
+    {
+      if (AbortableWait(m_requested) != WAIT_SIGNALED)
+        break;
+
+      std::optional<Job> job;
+      {
+        std::unique_lock lock(m_section);
+        job.swap(m_request);
+      }
+      if (!job)
+        continue;
+
+      const auto start = std::chrono::steady_clock::now();
+      int changes = 0;
+      // Only this thread lays out the debug text, so the images stay valid until it copied them
+      ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
+      auto result = std::make_unique<TextImages>();
+      for (const ASS_Image* image = images; image; image = image->next)
+      {
+        // Invisible images are skipped when the overlay is created anyway
+        if ((image->color & 0xFF) == 0xFF || image->w <= 0 || image->h <= 0)
+          continue;
+        std::vector<unsigned char>& bitmap = result->bitmaps.emplace_back(
+            static_cast<size_t>(image->w) * static_cast<size_t>(image->h));
+        for (int y = 0; y < image->h; ++y)
+          std::memcpy(bitmap.data() + static_cast<size_t>(y) * image->w,
+                      image->bitmap + static_cast<size_t>(y) * image->stride, image->w);
+        ASS_Image& copy = result->images.emplace_back(*image);
+        copy.stride = image->w;
+      }
+      for (size_t i = 0; i < result->images.size(); ++i)
+      {
+        result->images[i].bitmap = result->bitmaps[i].data();
+        result->images[i].next = i + 1 < result->images.size() ? &result->images[i + 1] : nullptr;
+      }
+      result->opts = job->opts;
+      result->changed = changes > 0;
+      result->time = std::chrono::steady_clock::now() - start;
+
+      std::unique_lock lock(m_section);
+      if (job->generation != m_generation)
+        continue;
+      // A layout that was not taken yet may have changed the text, which this one then only repeats
+      if (m_result)
+        result->changed = result->changed || m_result->changed;
+      m_result = std::move(result);
+    }
+  }
+
+  CCriticalSection m_section;
+  CEvent m_requested;
+  std::optional<Job> m_request;
+  std::unique_ptr<TextImages> m_result;
+  unsigned int m_generation{0};
+};
 
 CDebugRenderer::CDebugRenderer()
 {
@@ -322,6 +448,8 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
 
   m_overlayRenderer.SetVideoRect(src, dst, view);
   m_overlayRenderer.Render(0);
+  if (const auto layoutTime = m_overlayRenderer.TakeLayoutTime())
+    m_systemInfo.AddTextLayoutTime(*layoutTime);
 
   // Sustain the dirty-driven Render skip while the debug OSD is enabled.
   // Unlike video subtitles (which call AddOverlay per video frame and so
@@ -341,9 +469,13 @@ void CDebugRenderer::Flush()
   m_overlayRenderer.SetTextChanged();
 }
 
-CDebugRenderer::CRenderer::CRenderer() : OVERLAY::CRenderer()
+CDebugRenderer::CRenderer::CRenderer()
+  : OVERLAY::CRenderer(),
+    m_layout(std::make_unique<CTextLayout>())
 {
 }
+
+CDebugRenderer::CRenderer::~CRenderer() = default;
 
 void CDebugRenderer::CRenderer::Render(int idx, float depth)
 {
@@ -365,28 +497,37 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     const KODI::SUBTITLES::STYLE::renderOpts rOpts{
         GetRenderOptions(ovAss, *m_debugOverlayStyle, resolution)};
 
-    // Laying out the text and uploading it as a texture is the overlay's largest cost, so it is
-    // only done when the text or the frame it is drawn in changed. New text waits while a graphic
-    // is drawn again in the same frame, so both don't add up to one slow frame, but only a few
-    // frames, so the text stays current.
+    // Laying out the text is the overlay's largest cost and can take longer than a frame, so it
+    // is only done when the text or the frame it is drawn in changed, and on a thread of its own.
+    // Until it is done, the last text is drawn.
+    if (m_textChanged || rOpts != m_textOpts)
+    {
+      m_layout->Request(ovAss.GetLibassHandler(), e.pts, rOpts, m_debugOverlayStyle);
+      m_textOpts = rOpts;
+      m_textChanged = false;
+    }
+    if (!m_ready)
+      m_ready = m_layout->Take();
+    // Laid out for a frame that changed since, the requested layout follows
+    if (m_ready && m_ready->opts != rOpts)
+      m_ready.reset();
+
+    // Uploading the new text waits while a graphic is drawn again in the same frame, so both don't
+    // add up to one slow frame, but only a few frames, so the text stays current.
     constexpr unsigned int MAX_TEXT_WAIT = 3;
-    if (m_textChanged && m_text && m_graphicsRedrawn && m_textWaited < MAX_TEXT_WAIT &&
-        rOpts == m_textOpts)
+    if (m_ready && m_text && m_graphicsRedrawn && m_textWaited < MAX_TEXT_WAIT)
     {
       ++m_textWaited;
     }
-    else if (m_textChanged || rOpts != m_textOpts)
+    else if (m_ready)
     {
       m_textWaited = 0;
-      int changes = 0;
-      ASS_Image* images =
-          ovAss.GetLibassHandler()->RenderImage(e.pts, rOpts, m_debugOverlayStyle, &changes);
-      if (!images)
+      if (m_ready->images.empty())
         m_text.reset();
-      else if (changes > 0 || !m_text)
-        m_text = COverlay::Create(images, rOpts.frameWidth, rOpts.frameHeight);
-      m_textOpts = rOpts;
-      m_textChanged = false;
+      else if (m_ready->changed || !m_text)
+        m_text = COverlay::Create(m_ready->First(), rOpts.frameWidth, rOpts.frameHeight);
+      m_layoutTime = m_ready->time;
+      m_ready.reset();
     }
 
     if (m_text)
@@ -397,8 +538,15 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
 
 void CDebugRenderer::CRenderer::ResetText()
 {
+  m_layout->Cancel();
+  m_ready.reset();
   m_text.reset();
   m_textChanged = true;
+}
+
+std::optional<std::chrono::nanoseconds> CDebugRenderer::CRenderer::TakeLayoutTime()
+{
+  return std::exchange(m_layoutTime, std::nullopt);
 }
 
 void CDebugRenderer::CRenderer::CreateSubtitlesStyle()
