@@ -424,6 +424,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
   m_graphTime = m_cpuTime = m_framesTime = {};
   m_graphDraw = m_cpuDraw = m_framesDraw = {};
   m_graphDrawCpu = m_cpuDrawCpu = m_framesDrawCpu = {};
+  m_graphStrips = 0;
   bool redrawn = false;
   if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
   {
@@ -439,6 +440,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
       m_graphTime = std::chrono::steady_clock::now() - start;
       m_graphDraw = m_frameGraph.DrawTime();
       m_graphDrawCpu = m_frameGraph.DrawCpuTime();
+      m_graphStrips = m_frameGraph.UploadedStrips();
     }
     RenderGraphics(view, layout);
   }

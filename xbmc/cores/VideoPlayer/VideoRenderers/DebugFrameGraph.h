@@ -46,6 +46,8 @@ public:
   std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
   //! The time the thread actually ran while drawing, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
   std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
+  //! How many strips the last Render() uploaded
+  unsigned int UploadedStrips() const { return m_uploadedStrips; }
   //! Free the frames, pixels and textures, e.g. when the overlay is closed
   void Reset();
 
@@ -85,6 +87,7 @@ private:
   uint64_t m_drawnCount{0}; //!< m_frames.count when the graph was last drawn
   std::chrono::nanoseconds m_drawTime{0};
   std::chrono::nanoseconds m_drawCpu{0};
+  unsigned int m_uploadedStrips{0};
   double m_drawnLinearMax{0.0};
   double m_drawnAudioMax{0.0};
   //! The strongest second's last packet, counted like m_frames.count, and its marker's columns
