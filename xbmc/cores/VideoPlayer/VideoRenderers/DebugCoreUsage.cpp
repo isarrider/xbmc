@@ -175,13 +175,8 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
                 (view.Height() - 2 * MARGIN) / height});
   if (scale <= 0.0f)
     return {};
-  // On large screens, e.g. 4K, the graphic is drawn at a whole fraction of its size and the GPU
-  // scales it up without smoothing. Its blocky font and lines look the same, with a fraction of
-  // the pixels to draw and upload.
-  const int upscale = std::max(1, static_cast<int>(scale));
-  const float drawScale = scale / static_cast<float>(upscale);
-  const auto w = static_cast<unsigned int>(std::lround(width * drawScale));
-  const auto h = static_cast<unsigned int>(std::lround(height * drawScale));
+  const auto w = static_cast<unsigned int>(std::lround(width * scale));
+  const auto h = static_cast<unsigned int>(std::lround(height * scale));
 
   if (w != m_width || h != m_height || !m_texture)
   {
@@ -189,8 +184,6 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
     m_height = h;
     m_pixels.assign(static_cast<size_t>(w) * h, 0);
     m_texture = CTexture::CreateTexture(w, h, XB_FMT_A8R8G8B8);
-    if (m_texture)
-      m_texture->SetScalingMethod(TEXTURE_SCALING::NEAREST);
     m_changed = true;
   }
   if (!m_texture)
@@ -199,7 +192,7 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
   if (m_changed || graph != m_drawnGraph)
   {
     const auto drawStart = std::chrono::steady_clock::now();
-    Draw(graph, drawScale);
+    Draw(graph, scale);
     m_drawTime = std::chrono::steady_clock::now() - drawStart;
     m_texture->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
                       reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
@@ -209,8 +202,7 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
   }
 
   m_scale = scale;
-  m_upscale = upscale;
-  return {static_cast<float>(w * upscale), static_cast<float>(h * upscale)};
+  return {static_cast<float>(w), static_cast<float>(h)};
 }
 
 void CDebugCoreUsage::RenderAt(const CPoint& position) const
@@ -218,9 +210,8 @@ void CDebugCoreUsage::RenderAt(const CPoint& position) const
   if (m_scale <= 0.0f || !m_texture)
     return;
 
-  const CRect rect(position.x, position.y,
-                   position.x + static_cast<float>(m_width) * static_cast<float>(m_upscale),
-                   position.y + static_cast<float>(m_height) * static_cast<float>(m_upscale));
+  const CRect rect(position.x, position.y, position.x + static_cast<float>(m_width),
+                   position.y + static_cast<float>(m_height));
   // The texture may be padded, e.g. to a power of two
   const CRect texCoords(
       0.0f, 0.0f, static_cast<float>(m_width) / static_cast<float>(m_texture->GetTextureWidth()),
