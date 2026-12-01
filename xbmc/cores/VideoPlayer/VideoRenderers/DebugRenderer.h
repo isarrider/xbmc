@@ -34,11 +34,13 @@ public:
   bool IsFrameGraphUpdateDue() { return m_frameGraph.IsUpdateDue(); }
   void SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render);
   void Render(CRect& src, CRect& dst, CRect& view);
-  //! The render thread's time for the overlay in this frame, from gathering the info to Render()
-  void AddOverlayTime(std::chrono::nanoseconds total)
+  //! The render thread's time for the overlay in this frame, from gathering the info to Render(),
+  //! and the part of it the thread actually ran
+  void AddOverlayTime(std::chrono::nanoseconds total, std::chrono::nanoseconds totalCpu)
   {
     m_systemInfo.AddOverlayTime(total, m_graphicsTime, {m_graphTime, m_cpuTime, m_framesTime},
-                                {m_graphDraw, m_cpuDraw, m_framesDraw});
+                                {m_graphDraw, m_cpuDraw, m_framesDraw}, totalCpu, m_graphicsCpu,
+                                {m_graphDrawCpu, m_cpuDrawCpu, m_framesDrawCpu});
   }
   void Flush();
 
@@ -88,6 +90,11 @@ protected:
   std::chrono::nanoseconds m_graphDraw{0};
   std::chrono::nanoseconds m_cpuDraw{0};
   std::chrono::nanoseconds m_framesDraw{0};
+  //! The parts of the graphics' and drawing times the thread actually ran
+  std::chrono::nanoseconds m_graphicsCpu{0};
+  std::chrono::nanoseconds m_graphDrawCpu{0};
+  std::chrono::nanoseconds m_cpuDrawCpu{0};
+  std::chrono::nanoseconds m_framesDrawCpu{0};
   bool m_showFrameGraph{false};
 
 private:

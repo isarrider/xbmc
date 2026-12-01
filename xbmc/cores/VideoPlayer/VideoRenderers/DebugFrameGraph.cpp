@@ -8,6 +8,7 @@
 
 #include "DebugFrameGraph.h"
 
+#include "DebugFrameTime.h"
 #include "ServiceBroker.h"
 #include "guilib/GUITexture.h"
 #include "guilib/Texture.h"
@@ -220,6 +221,7 @@ std::string CDebugFrameGraph::GetLegend() const
 bool CDebugFrameGraph::Render(const CRect& view, bool update)
 {
   m_drawTime = {};
+  m_drawCpu = {};
   if (m_frames.frames.empty() || view.IsEmpty())
     return false;
 
@@ -252,8 +254,10 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   if (update || m_redrawAll)
   {
     const auto drawStart = std::chrono::steady_clock::now();
+    const auto drawCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
     DrawChanged();
     m_drawTime = std::chrono::steady_clock::now() - drawStart;
+    m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
   }
 
   bool uploaded = false;

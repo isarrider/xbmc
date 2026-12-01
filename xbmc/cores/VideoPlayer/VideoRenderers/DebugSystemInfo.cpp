@@ -232,8 +232,10 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_overlayMax = {};
     m_graphicsMax = {};
     m_textMax = {};
+    m_textMaxCpu = {};
     m_graphicMax = {};
     m_graphicMaxDraw = {};
+    m_graphicMaxDrawCpu = {};
     m_overlayFrames = 0;
     m_lastSample = now;
     return;
@@ -250,10 +252,13 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_overlayMaxMs = std::chrono::duration<float, std::milli>(m_overlayMax).count();
     m_graphicsMaxMs = std::chrono::duration<float, std::milli>(m_graphicsMax).count();
     m_textMaxMs = std::chrono::duration<float, std::milli>(m_textMax).count();
+    m_textMaxCpuMs = std::chrono::duration<float, std::milli>(m_textMaxCpu).count();
     for (size_t i = 0; i < m_graphicMax.size(); ++i)
     {
       m_graphicMaxMs[i] = std::chrono::duration<float, std::milli>(m_graphicMax[i]).count();
       m_graphicMaxDrawMs[i] = std::chrono::duration<float, std::milli>(m_graphicMaxDraw[i]).count();
+      m_graphicMaxDrawCpuMs[i] =
+          std::chrono::duration<float, std::milli>(m_graphicMaxDrawCpu[i]).count();
     }
   }
   m_overlaySum = {};
@@ -261,8 +266,10 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_overlayMax = {};
   m_graphicsMax = {};
   m_textMax = {};
+  m_textMaxCpu = {};
   m_graphicMax = {};
   m_graphicMaxDraw = {};
+  m_graphicMaxDrawCpu = {};
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
@@ -373,19 +380,27 @@ std::string CDebugSystemInfo::GetSystemSummary() const
 void CDebugSystemInfo::AddOverlayTime(std::chrono::nanoseconds total,
                                       std::chrono::nanoseconds graphics,
                                       const std::array<std::chrono::nanoseconds, 3>& graphic,
-                                      const std::array<std::chrono::nanoseconds, 3>& draw)
+                                      const std::array<std::chrono::nanoseconds, 3>& draw,
+                                      std::chrono::nanoseconds totalCpu,
+                                      std::chrono::nanoseconds graphicsCpu,
+                                      const std::array<std::chrono::nanoseconds, 3>& drawCpu)
 {
   m_overlaySum += total;
   m_graphicsSum += graphics;
   m_overlayMax = std::max(m_overlayMax, total);
   m_graphicsMax = std::max(m_graphicsMax, graphics);
-  m_textMax = std::max(m_textMax, total - graphics);
+  if (total - graphics > m_textMax)
+  {
+    m_textMax = total - graphics;
+    m_textMaxCpu = totalCpu - graphicsCpu;
+  }
   for (size_t i = 0; i < graphic.size(); ++i)
   {
     if (graphic[i] > m_graphicMax[i])
     {
       m_graphicMax[i] = graphic[i];
       m_graphicMaxDraw[i] = draw[i];
+      m_graphicMaxDrawCpu[i] = drawCpu[i];
     }
   }
   ++m_overlayFrames;
@@ -428,13 +443,17 @@ std::string CDebugSystemInfo::GetOverlaySummary() const
   if (m_overlayMs < 0.0f)
     return {};
 
-  // Each graphic's slowest frame and the part of it spent drawing, the rest is mostly the upload
+  // The slowest frames of the text and of each graphic, the part of a graphic's frame spent
+  // drawing, the rest is mostly the upload, and how much of that the thread actually ran. Much
+  // less running than time passed means the thread waited, e.g. while paused for other threads.
   return StringUtils::Format(
-      "{:.1f} ms, max {:.1f} (text max {:.1f}, graphics {:.1f}, max {:.1f}: graph {:.1f} (draw "
-      "{:.1f}), cpu {:.1f} (draw {:.1f}), frames {:.1f} (draw {:.1f}))",
-      m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_graphicsMs, m_graphicsMaxMs, m_graphicMaxMs[0],
-      m_graphicMaxDrawMs[0], m_graphicMaxMs[1], m_graphicMaxDrawMs[1], m_graphicMaxMs[2],
-      m_graphicMaxDrawMs[2]);
+      "{:.1f} ms, max {:.1f} (text max {:.1f} (ran {:.1f}), graphics {:.1f}, max {:.1f}: graph "
+      "{:.1f} (draw {:.1f}, ran {:.1f}), cpu {:.1f} (draw {:.1f}, ran {:.1f}), frames {:.1f} (draw "
+      "{:.1f}, ran {:.1f}))",
+      m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_textMaxCpuMs, m_graphicsMs, m_graphicsMaxMs,
+      m_graphicMaxMs[0], m_graphicMaxDrawMs[0], m_graphicMaxDrawCpuMs[0], m_graphicMaxMs[1],
+      m_graphicMaxDrawMs[1], m_graphicMaxDrawCpuMs[1], m_graphicMaxMs[2], m_graphicMaxDrawMs[2],
+      m_graphicMaxDrawCpuMs[2]);
 }
 
 CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, float maxHeight)
@@ -442,6 +461,7 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
   m_scale = 0.0f;
   m_redrew = false;
   m_drawTime = {};
+  m_drawCpu = {};
   if (m_history.empty() || m_budgetMs <= 0.0f || view.IsEmpty())
     return {};
 
@@ -478,8 +498,10 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
   {
     m_redrawDue = false;
     const auto drawStart = std::chrono::steady_clock::now();
+    const auto drawCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
     Draw(scale);
     m_drawTime = std::chrono::steady_clock::now() - drawStart;
+    m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
     m_texture->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
                       reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
     m_changed = false;
@@ -514,8 +536,10 @@ void CDebugSystemInfo::Reset()
   m_overlayMax = {};
   m_graphicsMax = {};
   m_textMax = {};
+  m_textMaxCpu = {};
   m_graphicMax = {};
   m_graphicMaxDraw = {};
+  m_graphicMaxDrawCpu = {};
   m_overlayFrames = 0;
   m_overlayMs = -1.0f;
   m_graphicsMs = -1.0f;

@@ -37,10 +37,14 @@ public:
   void Update(bool timeFrames);
   //! Add the render thread's time for the overlay in one frame, in total and for its graphics
   //! graphic and draw: the frame size, CPU and frame time graphics, in total and for drawing
+  //! totalCpu, graphicsCpu and drawCpu: the parts of those the thread actually ran
   void AddOverlayTime(std::chrono::nanoseconds total,
                       std::chrono::nanoseconds graphics,
                       const std::array<std::chrono::nanoseconds, 3>& graphic,
-                      const std::array<std::chrono::nanoseconds, 3>& draw);
+                      const std::array<std::chrono::nanoseconds, 3>& draw,
+                      std::chrono::nanoseconds totalCpu,
+                      std::chrono::nanoseconds graphicsCpu,
+                      const std::array<std::chrono::nanoseconds, 3>& drawCpu);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
   std::string GetSystemSummary() const;
   //! e.g. "3.2 ms, max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
@@ -55,6 +59,8 @@ public:
   bool Redrew() const { return m_redrew; }
   //! The part of the last Prepare() spent drawing the pixels, the rest is mostly the upload
   std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
+  //! The time the thread actually ran while drawing, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
+  std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
   //! Show the prepared graphic with its top left corner at position
   void RenderAt(const CPoint& position) const;
   //! The scale of the prepared graphic, 0 if none
@@ -93,18 +99,22 @@ private:
   std::chrono::nanoseconds m_overlayMax{0};
   std::chrono::nanoseconds m_graphicsMax{0};
   std::chrono::nanoseconds m_textMax{0}; //!< everything but the graphics
+  std::chrono::nanoseconds m_textMaxCpu{0}; //!< the part of it the thread ran
   //! Of the frame size, CPU and frame time graphics
   std::array<std::chrono::nanoseconds, 3> m_graphicMax{};
   //! The drawing part of each graphic's slowest frame
   std::array<std::chrono::nanoseconds, 3> m_graphicMaxDraw{};
+  std::array<std::chrono::nanoseconds, 3> m_graphicMaxDrawCpu{};
   unsigned int m_overlayFrames{0};
   float m_overlayMs{-1.0f}; //!< per frame over the last second, negative if not known yet
   float m_graphicsMs{-1.0f};
   float m_overlayMaxMs{0.0f}; //!< the slowest frame over the last second
   float m_graphicsMaxMs{0.0f};
   float m_textMaxMs{0.0f};
+  float m_textMaxCpuMs{0.0f};
   std::array<float, 3> m_graphicMaxMs{};
   std::array<float, 3> m_graphicMaxDrawMs{};
+  std::array<float, 3> m_graphicMaxDrawCpuMs{};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
@@ -112,6 +122,7 @@ private:
   bool m_redrawDue{false};
   bool m_redrew{false};
   std::chrono::nanoseconds m_drawTime{0};
+  std::chrono::nanoseconds m_drawCpu{0};
 
   struct Thermal;
   std::unique_ptr<Thermal> m_thermal;

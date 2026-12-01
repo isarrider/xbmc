@@ -14,6 +14,8 @@
  *
  * All functions must be called from the render thread.
  */
+#include <chrono>
+
 namespace KODI::DEBUG_FRAME_TIME
 {
 struct Stats
@@ -35,4 +37,7 @@ void BeginFrame();
 void EndFrame();
 //! The frames since the last call
 Stats Take();
+//! The time the calling thread has run on a CPU, to tell work from waiting, e.g. while it was
+//! paused for other threads. Zero where not available.
+std::chrono::nanoseconds ThreadCpuTime();
 } // namespace KODI::DEBUG_FRAME_TIME

@@ -12,6 +12,10 @@
 #include <array>
 #include <chrono>
 
+#if defined(TARGET_POSIX)
+#include <time.h>
+#endif
+
 #if defined(TARGET_ANDROID)
 #include "ServiceBroker.h"
 #include "rendering/RenderSystem.h"
@@ -241,4 +245,14 @@ Stats KODI::DEBUG_FRAME_TIME::Take()
   g_stats = {};
   g_sumMs = 0.0;
   return stats;
+}
+
+std::chrono::nanoseconds KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
+{
+#if defined(TARGET_POSIX)
+  timespec time{};
+  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+    return std::chrono::seconds(time.tv_sec) + std::chrono::nanoseconds(time.tv_nsec);
+#endif
+  return {};
 }

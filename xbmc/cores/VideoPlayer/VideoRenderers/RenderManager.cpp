@@ -10,6 +10,7 @@
 
 /* to use the same as player */
 #include "../VideoPlayer/DVDClock.h"
+#include "DebugFrameTime.h"
 #include "RenderFactory.h"
 #include "RenderFlags.h"
 #include "ServiceBroker.h"
@@ -718,6 +719,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
     if (m_renderDebug)
     {
       const auto debugStart = std::chrono::steady_clock::now();
+      const auto debugCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
       // Gathered at most ten times a second, which is as often as it can be read. In between,
       // the last text is drawn again.
       if (m_debugInfoTimer.IsTimePast())
@@ -755,7 +757,8 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
       }
 
       m_debugRenderer.Render(src, dst, view);
-      m_debugRenderer.AddOverlayTime(std::chrono::steady_clock::now() - debugStart);
+      m_debugRenderer.AddOverlayTime(std::chrono::steady_clock::now() - debugStart,
+                                     KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - debugCpuStart);
 
       m_debugTimer.Set(1000ms);
       m_renderedDebugOverlay = true;
