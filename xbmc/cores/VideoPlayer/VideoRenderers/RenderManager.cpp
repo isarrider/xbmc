@@ -720,11 +720,11 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
     {
       const auto debugStart = std::chrono::steady_clock::now();
       const auto debugCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
-      // Gathered at most ten times a second, which is as often as it can be read. In between,
-      // the last text is drawn again.
+      // Gathered four times a second, in step with the frame size graph, which updates at most
+      // that often. In between, the last text is drawn again.
       if (m_debugInfoTimer.IsTimePast())
       {
-        m_debugInfoTimer.Set(100ms);
+        m_debugInfoTimer.Set(250ms);
         if (m_renderDebugVideo)
         {
           DEBUG_INFO_VIDEO video = m_pRenderer->GetDebugInfo(m_presentsource);
