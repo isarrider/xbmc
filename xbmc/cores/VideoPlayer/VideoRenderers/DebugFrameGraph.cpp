@@ -222,6 +222,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
 {
   m_drawTime = {};
   m_drawCpu = {};
+  m_uploadedStrips = 0;
   if (m_frames.frames.empty() || view.IsEmpty())
     return false;
 
@@ -266,6 +267,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     if (!m_stripChanged[i])
       continue;
     uploaded = true;
+    ++m_uploadedStrips;
     const unsigned int x = static_cast<unsigned int>(i) * STRIP_WIDTH;
     m_strips[i]->Update(m_strips[i]->GetWidth(), height, width * 4, XB_FMT_A8R8G8B8,
                         reinterpret_cast<const unsigned char*>(m_pixels.data() + x), false);

@@ -44,7 +44,10 @@ public:
                       const std::array<std::chrono::nanoseconds, 3>& draw,
                       std::chrono::nanoseconds totalCpu,
                       std::chrono::nanoseconds graphicsCpu,
-                      const std::array<std::chrono::nanoseconds, 3>& drawCpu);
+                      const std::array<std::chrono::nanoseconds, 3>& drawCpu,
+                      unsigned int graphStrips);
+  //! Add how long libass took to lay out the text, on its own thread
+  void AddTextLayoutTime(std::chrono::nanoseconds time);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
   std::string GetSystemSummary() const;
   //! e.g. "3.2 ms, max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
@@ -100,11 +103,13 @@ private:
   std::chrono::nanoseconds m_graphicsMax{0};
   std::chrono::nanoseconds m_textMax{0}; //!< everything but the graphics
   std::chrono::nanoseconds m_textMaxCpu{0}; //!< the part of it the thread ran
+  std::chrono::nanoseconds m_layoutMax{0}; //!< the slowest layout of the text
   //! Of the frame size, CPU and frame time graphics
   std::array<std::chrono::nanoseconds, 3> m_graphicMax{};
   //! The drawing part of each graphic's slowest frame
   std::array<std::chrono::nanoseconds, 3> m_graphicMaxDraw{};
   std::array<std::chrono::nanoseconds, 3> m_graphicMaxDrawCpu{};
+  unsigned int m_graphMaxStrips{0}; //!< uploaded in the frame size graph's slowest frame
   unsigned int m_overlayFrames{0};
   float m_overlayMs{-1.0f}; //!< per frame over the last second, negative if not known yet
   float m_graphicsMs{-1.0f};
@@ -112,9 +117,11 @@ private:
   float m_graphicsMaxMs{0.0f};
   float m_textMaxMs{0.0f};
   float m_textMaxCpuMs{0.0f};
+  float m_layoutMaxMs{0.0f};
   std::array<float, 3> m_graphicMaxMs{};
   std::array<float, 3> m_graphicMaxDrawMs{};
   std::array<float, 3> m_graphicMaxDrawCpuMs{};
+  unsigned int m_graphMaxStripsShown{0};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
