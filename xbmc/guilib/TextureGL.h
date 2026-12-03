@@ -43,6 +43,12 @@ public:
   void CreateTextureObject() override;
   void DestroyTextureObject() override;
   void LoadToGPU() override;
+  bool UploadRect(unsigned int x,
+                  unsigned int y,
+                  unsigned int width,
+                  unsigned int height,
+                  unsigned int pitch,
+                  const unsigned char* pixels) override;
   void SyncGPU() override;
   void BindToUnit(unsigned int unit) override;
 
