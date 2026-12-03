@@ -457,6 +457,7 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
     uint32_t m_nfsTimeout;
     int m_nfsRetries;
     uint32_t m_nfsMaxConnections; // per export
+    uint32_t m_smbMaxConnections; // per server, where libsmbclient takes calls on several threads
 
   private:
     //! The Player Debug Info options from Settings > Services > Player debug

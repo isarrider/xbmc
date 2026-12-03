@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <charconv>
 #include <climits>
 #include <regex>
 #include <string>
@@ -704,6 +705,7 @@ void CAdvancedSettings::Initialize()
   m_nfsTimeout = 30;
   m_nfsRetries = -1;
   m_nfsMaxConnections = 4;
+  m_smbMaxConnections = 4;
 
   m_initialized = true;
 }
@@ -1139,6 +1141,19 @@ void CAdvancedSettings::ParseSettingsFile(const std::string &file)
     XMLUtils::GetUInt(pElement, "nfstimeout", m_nfsTimeout, 0, 3600);
     XMLUtils::GetInt(pElement, "nfsretries", m_nfsRetries, -1, 30);
     XMLUtils::GetUInt(pElement, "nfsmaxconnections", m_nfsMaxConnections, 1, 16);
+    // a number, read as signed so that a negative one is taken as 1, else what an earlier file set
+    if (std::string text; XMLUtils::GetString(pElement, "smbmaxconnections", text))
+    {
+      StringUtils::Trim(text);
+      int connections = 0;
+      const char* end = text.data() + text.size();
+      if (const auto [last, error] = std::from_chars(text.data(), end, connections);
+          error == std::errc() && last == end)
+        m_smbMaxConnections = static_cast<uint32_t>(std::clamp(connections, 1, 16));
+      else
+        CLog::Log(LOGWARNING, "advancedsettings.xml: <smbmaxconnections> '{}' isn't a number",
+                  text);
+    }
   }
 
   pElement = pRootElement->FirstChildElement("jsonrpc");

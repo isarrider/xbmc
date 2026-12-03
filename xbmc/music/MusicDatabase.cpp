@@ -9580,6 +9580,11 @@ std::string CMusicDatabase::GetArtistsLastModified() const
   return GetSingleValue("SELECT MAX(dateModified) FROM artist");
 }
 
+int CMusicDatabase::GetAlbumNamesCount() const
+{
+  return GetSingleValueInt("songview", "count(distinct strAlbum)");
+}
+
 unsigned int CMusicDatabase::GetRandomSongIDs(const Filter& filter,
                                               std::vector<std::pair<int, int>>& songIDs)
 {
