@@ -180,15 +180,24 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
   const auto w = static_cast<unsigned int>(std::lround(width * scale));
   const auto h = static_cast<unsigned int>(std::lround(height * scale));
 
-  if (w != m_width || h != m_height || !m_texture)
+  if (w != m_width || h != m_height || !m_textures[0])
   {
     m_width = w;
     m_height = h;
     m_pixels.assign(static_cast<size_t>(w) * h, 0);
-    m_texture = CTexture::CreateTexture(w, h, XB_FMT_A8R8G8B8);
+    for (auto& texture : m_textures)
+    {
+      texture = CTexture::CreateTexture(w, h, XB_FMT_A8R8G8B8);
+      if (!texture)
+      {
+        m_textures = {};
+        return {};
+      }
+    }
+    m_front = 0;
     m_changed = true;
   }
-  if (!m_texture)
+  if (!m_textures[m_front])
     return {};
 
   if (m_changed || graph != m_drawnGraph)
@@ -198,8 +207,9 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
     Draw(graph, scale);
     m_drawTime = std::chrono::steady_clock::now() - drawStart;
     m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
-    m_texture->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
-                      reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
+    m_front = (m_front + 1) % m_textures.size();
+    m_textures[m_front]->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
+                                reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
     m_changed = false;
     m_drawnGraph = graph;
     m_redrew = true;
@@ -211,16 +221,17 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
 
 void CDebugCoreUsage::RenderAt(const CPoint& position) const
 {
-  if (m_scale <= 0.0f || !m_texture)
+  const auto& texture = m_textures[m_front];
+  if (m_scale <= 0.0f || !texture)
     return;
 
   const CRect rect(position.x, position.y, position.x + static_cast<float>(m_width),
                    position.y + static_cast<float>(m_height));
   // The texture may be padded, e.g. to a power of two
   const CRect texCoords(
-      0.0f, 0.0f, static_cast<float>(m_width) / static_cast<float>(m_texture->GetTextureWidth()),
-      static_cast<float>(m_height) / static_cast<float>(m_texture->GetTextureHeight()));
-  CGUITexture::DrawQuad(rect, 0xFFFFFFFF, m_texture.get(), &texCoords, -1.0f);
+      0.0f, 0.0f, static_cast<float>(m_width) / static_cast<float>(texture->GetTextureWidth()),
+      static_cast<float>(m_height) / static_cast<float>(texture->GetTextureHeight()));
+  CGUITexture::DrawQuad(rect, 0xFFFFFFFF, texture.get(), &texCoords, -1.0f);
 }
 
 void CDebugCoreUsage::Reset()
@@ -228,7 +239,8 @@ void CDebugCoreUsage::Reset()
   m_lastSample = {};
   m_history = {};
   m_pixels = std::vector<uint32_t>();
-  m_texture.reset();
+  m_textures = {};
+  m_front = 0;
   m_scale = 0.0f;
   m_width = 0;
   m_height = 0;

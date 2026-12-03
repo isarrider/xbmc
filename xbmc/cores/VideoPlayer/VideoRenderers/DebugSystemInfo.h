@@ -143,5 +143,6 @@ private:
   unsigned int m_width{0};
   unsigned int m_height{0};
   std::vector<uint32_t> m_pixels;
-  std::unique_ptr<CTexture> m_texture;
+  std::array<std::unique_ptr<CTexture>, 2> m_textures;
+  size_t m_front{0};
 };
