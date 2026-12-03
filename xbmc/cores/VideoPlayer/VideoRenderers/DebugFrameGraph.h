@@ -100,4 +100,18 @@ private:
   std::vector<uint32_t> m_pixels;
   std::vector<std::unique_ptr<CTexture>> m_strips;
   std::vector<bool> m_stripChanged;
+
+  //! Cached AudioScaleMax() and FindStrongest() so GetLegend() and DrawChanged() don't scan twice
+  mutable uint64_t m_audioMaxSerial{0};
+  mutable unsigned int m_audioMaxWidth{0};
+  mutable bool m_audioMaxSweep{true};
+  mutable int m_audioMaxMode{-1};
+  mutable bool m_audioMaxValid{false};
+  mutable double m_cachedAudioMax{0.0};
+
+  mutable uint64_t m_strongestSerial{0};
+  mutable unsigned int m_strongestWidth{0};
+  mutable bool m_strongestSweep{true};
+  mutable bool m_strongestValid{false};
+  mutable std::optional<Strongest> m_cachedStrongest;
 };
