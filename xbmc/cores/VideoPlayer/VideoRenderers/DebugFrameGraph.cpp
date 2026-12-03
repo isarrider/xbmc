@@ -274,9 +274,9 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     m_stripChanged[i] = false;
   }
 
-  // In scroll mode the newest column is drawn at the right edge
+  // In scroll mode the newest drawn column is at the right edge
   const unsigned int shift =
-      m_sweep ? 0 : static_cast<unsigned int>((m_width - m_frames.count % m_width) % m_width);
+      m_sweep ? 0 : static_cast<unsigned int>((m_width - m_drawnCount % m_width) % m_width);
   const float bottom = view.y2;
   const float top = bottom - static_cast<float>(height);
 
