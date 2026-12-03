@@ -11,12 +11,14 @@
 #include "DebugInfo.h"
 #include "utils/Geometry.h"
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 class CTexture;
@@ -27,7 +29,9 @@ class CTexture;
  *
  * Column i always shows packet i modulo the width, also in scroll mode, which only
  * moves where the columns are drawn. So a new packet changes a few columns, and only
- * the strips of the texture that hold them are redrawn and uploaded again.
+ * the rectangles of the texture that hold them are redrawn and uploaded again. The
+ * graph is uploaded to two textures in turn, so the GPU can still read the previous
+ * frame while the next one is uploaded.
  */
 class CDebugFrameGraph
 {
@@ -46,12 +50,23 @@ public:
   std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
   //! The time the thread actually ran while drawing, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
   std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
-  //! How many strips the last Render() uploaded
-  unsigned int UploadedStrips() const { return m_uploadedStrips; }
+  //! How many texture rectangles the last Render() uploaded
+  unsigned int UploadedRects() const { return m_uploadedRects; }
   //! Free the frames, pixels and textures, e.g. when the overlay is closed
   void Reset();
 
 private:
+  //! Number of graph textures uploaded to in turn, so the GPU can still read the previous
+  //! frame while the next one is uploaded. 3 also works and gives the driver more slack.
+  static constexpr size_t BUFFER_COUNT = 2;
+
+  struct Buffer
+  {
+    std::unique_ptr<CTexture> texture;
+    //! Columns drawn since this buffer was last uploaded, as inclusive [first, last] pairs
+    std::vector<std::pair<int, int>> missed;
+  };
+
   //! The second of video with the most data among the shown packets, marked in the graph
   struct Strongest
   {
@@ -70,6 +85,12 @@ private:
   void Draw(
       int x1, int x2, double linearMax, double audioMax, const std::optional<Strongest>& strongest);
   void DrawChanged();
+  //! Upload the full graph to every buffer, return how many rectangles were uploaded
+  unsigned int UploadAll();
+  //! Upload to the next buffer what it missed and the current changes, and make it the front
+  unsigned int UploadChanged();
+  //! Upload the given column intervals to one buffer, false if it had to upload everything
+  bool UploadBuffer(Buffer& buffer, const std::vector<std::pair<int, int>>& intervals);
   unsigned int AverageWindow() const;
   size_t VisibleCount() const;
   double LinearMax() const;
@@ -87,7 +108,7 @@ private:
   uint64_t m_drawnCount{0}; //!< m_frames.count when the graph was last drawn
   std::chrono::nanoseconds m_drawTime{0};
   std::chrono::nanoseconds m_drawCpu{0};
-  unsigned int m_uploadedStrips{0};
+  unsigned int m_uploadedRects{0};
   double m_drawnLinearMax{0.0};
   double m_drawnAudioMax{0.0};
   //! The strongest second's last packet, counted like m_frames.count, and its marker's columns
@@ -98,6 +119,9 @@ private:
   unsigned int m_width{0};
   unsigned int m_height{0};
   std::vector<uint32_t> m_pixels;
-  std::vector<std::unique_ptr<CTexture>> m_strips;
-  std::vector<bool> m_stripChanged;
+  std::array<Buffer, BUFFER_COUNT> m_buffers;
+  //! The buffer that holds the latest graph and is drawn
+  size_t m_front{0};
+  //! Columns drawn since the last upload, as inclusive [first, last] pairs
+  std::vector<std::pair<int, int>> m_dirty;
 };

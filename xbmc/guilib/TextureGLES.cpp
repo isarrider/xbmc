@@ -409,6 +409,8 @@ bool CGLESTexture::UploadRect(unsigned int x,
   glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, glesFormat.format, glesFormat.type,
                   pixels);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  if (IsMipmapped())
+    glGenerateMipmap(GL_TEXTURE_2D);
   VerifyGLState();
   return true;
 #else

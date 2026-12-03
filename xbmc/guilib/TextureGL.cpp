@@ -335,6 +335,8 @@ bool CGLTexture::UploadRect(unsigned int x,
   glPixelStorei(GL_UNPACK_ROW_LENGTH, pitch / bytesPerPixel);
   glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, glFormat.format, glFormat.type, pixels);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  if (IsMipmapped() && m_isOglVersion3orNewer)
+    glGenerateMipmap(GL_TEXTURE_2D);
   VerifyGLState();
 
   return true;
