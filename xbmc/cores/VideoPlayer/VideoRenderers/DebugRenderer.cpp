@@ -61,14 +61,18 @@ public:
   ~CTextLayout() override { StopThread(true); }
 
   //! Lay out the text for these options. A request that has not started yet is replaced.
-  void Request(std::shared_ptr<CDVDSubtitlesLibass> libass,
+  void Request(std::shared_ptr<CSubtitlesAdapter> adapter,
+               std::vector<std::string> lines,
+               std::shared_ptr<CDVDSubtitlesLibass> libass,
                double pts,
                const KODI::SUBTITLES::STYLE::renderOpts& opts,
                std::shared_ptr<KODI::SUBTITLES::STYLE::style> style)
   {
     {
       std::unique_lock lock(m_section);
-      m_request = Job{std::move(libass), pts, opts, std::move(style), m_generation};
+      m_request = Job{std::move(adapter), std::move(lines), std::move(libass),
+                      pts,                opts,             std::move(style),
+                      m_generation};
     }
     if (!IsRunning())
       Create();
@@ -94,6 +98,8 @@ public:
 private:
   struct Job
   {
+    std::shared_ptr<CSubtitlesAdapter> adapter;
+    std::vector<std::string> lines;
     std::shared_ptr<CDVDSubtitlesLibass> libass;
     double pts;
     KODI::SUBTITLES::STYLE::renderOpts opts;
@@ -117,6 +123,16 @@ private:
         continue;
 
       const auto start = std::chrono::steady_clock::now();
+      if (job->adapter)
+      {
+        // Flush and add subtitles on this thread so the render thread never contends with
+        // RenderImage() on libass's lock or leaves a half-populated set of lines.
+        // FIXME: We currently force ASS_Event's and the current PTS of rendering with fixed
+        // values to allow perpetual display of on-screen text.
+        job->adapter->FlushSubtitles();
+        for (std::string& line : job->lines)
+          job->adapter->AddSubtitle(line, 0., 5000000.);
+      }
       int changes = 0;
       // Only this thread lays out the debug text, so the images stay valid until it copied them
       ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
@@ -174,7 +190,7 @@ void CDebugRenderer::Initialize()
   if (m_isInitialized)
     return;
 
-  m_adapter = new CSubtitlesAdapter();
+  m_adapter = std::make_shared<CSubtitlesAdapter>();
 
   KODI::DEBUGPROBE::LogOnce();
 
@@ -182,8 +198,7 @@ void CDebugRenderer::Initialize()
   if (!m_isInitialized)
   {
     CLog::Log(LOGERROR, "{} - Failed to configure OSD info debug renderer", __FUNCTION__);
-    delete m_adapter;
-    m_adapter = nullptr;
+    m_adapter.reset();
     return;
   }
 
@@ -212,11 +227,7 @@ void CDebugRenderer::Dispose()
   m_overlay.reset();
   m_lines.clear();
   OVERLAY::MarkDirty();
-  if (m_adapter)
-  {
-    delete m_adapter;
-    m_adapter = nullptr;
-  }
+  m_adapter.reset();
 }
 
 void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& frames)
@@ -338,17 +349,8 @@ void CDebugRenderer::SetLines(std::vector<std::string> lines)
   if (lines == m_lines)
     return;
 
-  // FIXME: We currently force ASS_Event's and the current PTS
-  // of rendering with fixed values to allow perpetual
-  // display of on-screen text. It would be appropriate for Libass
-  // provide a way to allow fixed on-screen text display
-  // without use all these fixed values.
-  m_adapter->FlushSubtitles();
   m_lines = std::move(lines);
-  // AddSubtitle() edits the text it is given
-  for (std::string line : m_lines)
-    m_adapter->AddSubtitle(line, 0., 5000000.);
-  m_overlayRenderer.SetTextChanged();
+  m_overlayRenderer.SetLines(m_adapter, m_lines);
 }
 
 CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view)
@@ -468,9 +470,8 @@ void CDebugRenderer::Flush()
   if (!m_isInitialized)
     return;
 
-  m_adapter->FlushSubtitles();
   m_lines.clear();
-  m_overlayRenderer.SetTextChanged();
+  m_overlayRenderer.SetLines(m_adapter, m_lines);
 }
 
 CDebugRenderer::CRenderer::CRenderer()
@@ -506,7 +507,8 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     // Until it is done, the last text is drawn.
     if (m_textChanged || rOpts != m_textOpts)
     {
-      m_layout->Request(ovAss.GetLibassHandler(), e.pts, rOpts, m_debugOverlayStyle);
+      m_layout->Request(m_adapter, m_pendingLines, ovAss.GetLibassHandler(), e.pts, rOpts,
+                        m_debugOverlayStyle);
       m_textOpts = rOpts;
       m_textChanged = false;
     }
@@ -540,11 +542,21 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
   ReleaseUnused();
 }
 
+void CDebugRenderer::CRenderer::SetLines(std::shared_ptr<CSubtitlesAdapter> adapter,
+                                         std::vector<std::string> lines)
+{
+  m_adapter = std::move(adapter);
+  m_pendingLines = std::move(lines);
+  m_textChanged = true;
+}
+
 void CDebugRenderer::CRenderer::ResetText()
 {
   m_layout->Cancel();
   m_ready.reset();
   m_text.reset();
+  m_adapter.reset();
+  m_pendingLines.clear();
   m_textChanged = true;
 }
 
