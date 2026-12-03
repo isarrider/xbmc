@@ -65,5 +65,9 @@ protected:
 
 private:
   std::optional<GLenum> m_swizzleTarget;
+  //! Size and format of the storage currently allocated on the GPU, 0 if none
+  GLuint m_gpuWidth{0};
+  GLuint m_gpuHeight{0};
+  KD_TEX_FMT m_gpuFormat{KD_TEX_FMT_UNKNOWN};
 };
 

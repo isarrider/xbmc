@@ -203,6 +203,10 @@ void CGLESTexture::DestroyTextureObject()
 {
   if (m_texture)
     CServiceBroker::GetGUI()->GetTextureManager().ReleaseHwTexture(m_texture);
+  m_texture = 0;
+  m_gpuWidth = 0;
+  m_gpuHeight = 0;
+  m_gpuFormat = KD_TEX_FMT_UNKNOWN;
 }
 
 void CGLESTexture::LoadToGPU()
@@ -316,13 +320,32 @@ void CGLESTexture::LoadToGPU()
   const int formatType = m_textureFormat & KD_TEX_FMT_TYPE_MASK;
   if (formatType == KD_TEX_FMT_SDR || formatType == KD_TEX_FMT_HDR)
   {
-    glTexImage2D(GL_TEXTURE_2D, 0, glesFormat.internalFormat, m_textureWidth, m_textureHeight, 0,
-                 glesFormat.format, glesFormat.type, m_pixels);
+    // Reuse the storage when only the pixels changed. glTexImage2D would allocate a new texture
+    // image on every update, which makes streaming textures such as the debug overlay's graphics
+    // wait for the GPU.
+    const bool reuse = m_texture != 0 && m_gpuWidth == m_textureWidth &&
+                       m_gpuHeight == m_textureHeight && m_gpuFormat == m_textureFormat;
+    if (reuse)
+    {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_textureWidth, m_textureHeight, glesFormat.format,
+                      glesFormat.type, m_pixels);
+    }
+    else
+    {
+      glTexImage2D(GL_TEXTURE_2D, 0, glesFormat.internalFormat, m_textureWidth, m_textureHeight, 0,
+                   glesFormat.format, glesFormat.type, m_pixels);
+      m_gpuWidth = m_textureWidth;
+      m_gpuHeight = m_textureHeight;
+      m_gpuFormat = m_textureFormat;
+    }
   }
   else
   {
     glCompressedTexImage2D(GL_TEXTURE_2D, 0, glesFormat.internalFormat, m_textureWidth,
                            m_textureHeight, 0, GetPitch() * GetRows(), m_pixels);
+    m_gpuWidth = m_textureWidth;
+    m_gpuHeight = m_textureHeight;
+    m_gpuFormat = m_textureFormat;
   }
   if (IsMipmapped())
   {
