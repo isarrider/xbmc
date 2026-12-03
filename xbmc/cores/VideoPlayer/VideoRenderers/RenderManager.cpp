@@ -749,8 +749,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
                                               refreshrate, missedvblanks, clockspeed * 100);
           }
 
-          if (CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDebugGraph &&
-              m_debugRenderer.IsFrameGraphUpdateDue())
+          if (CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDebugGraph)
             m_playerPort->GetDebugFrames(m_debugFrames);
           m_debugRenderer.SetInfo(info, m_debugFrames);
         }

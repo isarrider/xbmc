@@ -40,7 +40,6 @@ constexpr uint32_t COLOR_AUDIO = 0xFFFF6AD5;
 constexpr double LOG_MIN = 4e3;
 constexpr double LOG_MAX = 4e6;
 constexpr unsigned int SWEEP_GAP = 16;
-constexpr auto UPDATE_INTERVAL = std::chrono::milliseconds(250);
 constexpr double AUDIO_BAND_SPLIT = 0.78; //!< share of the height for the video in band mode
 
 //! 5x7 pixel glyphs for the grid labels, one row per entry, bit 4 is the left column
@@ -156,16 +155,6 @@ void CDebugFrameGraph::SetFrames(const DEBUG_INFO_FRAMES& frames)
   m_frames = frames;
 }
 
-bool CDebugFrameGraph::IsUpdateDue()
-{
-  const auto now = std::chrono::steady_clock::now();
-  if (now - m_lastUpdate < UPDATE_INTERVAL)
-    return false;
-
-  m_lastUpdate = now;
-  return true;
-}
-
 unsigned int CDebugFrameGraph::AverageWindow() const
 {
   return std::max(
@@ -184,17 +173,31 @@ size_t CDebugFrameGraph::VisibleCount() const
 
 double CDebugFrameGraph::AudioScaleMax() const
 {
-  const auto& rates = m_frames.audioRates;
-  if (m_audioMode == 0 || rates.size() != m_frames.frames.size())
-    return 0.0;
+  if (m_audioMaxValid && m_audioMaxSerial == m_frames.serial && m_audioMaxWidth == m_width &&
+      m_audioMaxSweep == m_sweep && m_audioMaxMode == m_audioMode)
+    return m_cachedAudioMax;
 
-  double maxRate = -1.0;
-  for (size_t i = rates.size() - VisibleCount(); i < rates.size(); ++i)
+  const auto& rates = m_frames.audioRates;
+  double result = 0.0;
+  if (m_audioMode != 0 && rates.size() == m_frames.frames.size())
   {
-    if (!std::isnan(rates[i]))
-      maxRate = std::max(maxRate, static_cast<double>(rates[i]));
+    double maxRate = -1.0;
+    for (size_t i = rates.size() - VisibleCount(); i < rates.size(); ++i)
+    {
+      if (!std::isnan(rates[i]))
+        maxRate = std::max(maxRate, static_cast<double>(rates[i]));
+    }
+    if (maxRate >= 0.0)
+      result = NiceCeil(maxRate * 1.1);
   }
-  return maxRate < 0.0 ? 0.0 : NiceCeil(maxRate * 1.1);
+
+  m_audioMaxSerial = m_frames.serial;
+  m_audioMaxWidth = m_width;
+  m_audioMaxSweep = m_sweep;
+  m_audioMaxMode = m_audioMode;
+  m_cachedAudioMax = result;
+  m_audioMaxValid = true;
+  return result;
 }
 
 std::string CDebugFrameGraph::GetLegend() const
@@ -306,9 +309,9 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   const float u = static_cast<float>(imageWidth) / static_cast<float>(texture.GetTextureWidth());
   const float v = static_cast<float>(height) / static_cast<float>(texture.GetTextureHeight());
 
-  // In scroll mode the newest column is drawn at the right edge
+  // In scroll mode the newest drawn column is at the right edge
   const unsigned int shift =
-      m_sweep ? 0 : static_cast<unsigned int>((m_width - m_frames.count % m_width) % m_width);
+      m_sweep ? 0 : static_cast<unsigned int>((m_width - m_drawnCount % m_width) % m_width);
   if (shift == 0)
   {
     const CRect rect(view.x1, top, view.x1 + static_cast<float>(imageWidth), bottom);
@@ -410,6 +413,8 @@ void CDebugFrameGraph::Reset()
   m_height = 0;
   m_drawnCount = 0;
   m_drawnStrongestEnd.reset();
+  m_audioMaxValid = false;
+  m_strongestValid = false;
   m_redrawAll = true;
 }
 
@@ -424,43 +429,56 @@ double CDebugFrameGraph::LinearMax() const
 
 std::optional<CDebugFrameGraph::Strongest> CDebugFrameGraph::FindStrongest() const
 {
+  if (m_strongestValid && m_strongestSerial == m_frames.serial && m_strongestWidth == m_width &&
+      m_strongestSweep == m_sweep)
+    return m_cachedStrongest;
+
   const auto& frames = m_frames.frames;
   const size_t window = AverageWindow();
   const size_t count = VisibleCount();
-  if (count < window)
-    return {};
-
-  // Only seconds whose packets are all shown, so the marker lies within the graph
-  const size_t first = frames.size() - count;
-  double sum = 0.0;
-  for (size_t i = first; i < first + window; ++i)
-    sum += frames[i].size;
-  Strongest strongest{first + window - 1, sum, 0.0, {}, 0, 0, 0, 0};
-  for (size_t i = first + window; i < frames.size(); ++i)
+  std::optional<Strongest> result;
+  if (count >= window)
   {
-    sum += frames[i].size;
-    sum -= frames[i - window].size;
-    if (sum > strongest.sum)
-      strongest = {i, sum, 0.0, {}, 0, 0, 0, 0};
+    // Only seconds whose packets are all shown, so the marker lies within the graph
+    const size_t first = frames.size() - count;
+    double sum = 0.0;
+    for (size_t i = first; i < first + window; ++i)
+      sum += frames[i].size;
+    Strongest strongest{first + window - 1, sum, 0.0, {}, 0, 0, 0, 0};
+    for (size_t i = first + window; i < frames.size(); ++i)
+    {
+      sum += frames[i].size;
+      sum -= frames[i - window].size;
+      if (sum > strongest.sum)
+        strongest = {i, sum, 0.0, {}, 0, 0, 0, 0};
+    }
+
+    const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
+    strongest.rate = strongest.sum / static_cast<double>(window) * fps * 8 / 1e6;
+    strongest.label = StringUtils::Format("{:.1f} Mb/s", strongest.rate);
+
+    if (m_width > 0)
+    {
+      // The bracket spans the second's packets and the label is centred on it
+      const int font = FontSize(m_width);
+      strongest.start =
+          static_cast<int>((m_frames.count - frames.size() + strongest.end + 1 - window) % m_width);
+      const int end = strongest.start + static_cast<int>(window) - 1;
+      const int labelWidth =
+          static_cast<int>(strongest.label.size()) * (GLYPH_WIDTH + 1) * font + font;
+      strongest.labelLeft = (strongest.start + end) / 2 - labelWidth / 2;
+      strongest.from = std::min(strongest.start, strongest.labelLeft - font);
+      strongest.to = std::max(end, strongest.labelLeft + labelWidth);
+    }
+    result = std::move(strongest);
   }
 
-  const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
-  strongest.rate = strongest.sum / static_cast<double>(window) * fps * 8 / 1e6;
-  strongest.label = StringUtils::Format("{:.1f} Mb/s", strongest.rate);
-
-  if (m_width == 0)
-    return strongest;
-
-  // The bracket spans the second's packets and the label is centred on it
-  const int font = FontSize(m_width);
-  strongest.start =
-      static_cast<int>((m_frames.count - frames.size() + strongest.end + 1 - window) % m_width);
-  const int end = strongest.start + static_cast<int>(window) - 1;
-  const int labelWidth = static_cast<int>(strongest.label.size()) * (GLYPH_WIDTH + 1) * font + font;
-  strongest.labelLeft = (strongest.start + end) / 2 - labelWidth / 2;
-  strongest.from = std::min(strongest.start, strongest.labelLeft - font);
-  strongest.to = std::max(end, strongest.labelLeft + labelWidth);
-  return strongest;
+  m_strongestSerial = m_frames.serial;
+  m_strongestWidth = m_width;
+  m_strongestSweep = m_sweep;
+  m_cachedStrongest = result;
+  m_strongestValid = true;
+  return result;
 }
 
 void CDebugFrameGraph::DrawChanged()

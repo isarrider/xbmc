@@ -315,7 +315,8 @@ bool CGLTexture::UploadRect(unsigned int x,
   if (m_gpuWidth != m_textureWidth || m_gpuHeight != m_textureHeight ||
       m_gpuFormat != m_textureFormat)
     return false;
-  if (x + width > m_textureWidth || y + height > m_textureHeight)
+  if (x > m_textureWidth || width > m_textureWidth - x || y > m_textureHeight ||
+      height > m_textureHeight - y)
     return false;
 
   const int formatType = m_textureFormat & KD_TEX_FMT_TYPE_MASK;
@@ -331,10 +332,16 @@ bool CGLTexture::UploadRect(unsigned int x,
   if (bytesPerPixel == 0 || pitch < width * bytesPerPixel || pitch % bytesPerPixel != 0)
     return false;
 
+  const GLint unpackAlignment = (pitch % 4 == 0) ? 4 : (pitch % 2 == 0) ? 2 : 1;
+
   glBindTexture(GL_TEXTURE_2D, m_texture);
+  if (unpackAlignment != 4)
+    glPixelStorei(GL_UNPACK_ALIGNMENT, unpackAlignment);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, pitch / bytesPerPixel);
   glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, glFormat.format, glFormat.type, pixels);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  if (unpackAlignment != 4)
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   if (IsMipmapped() && m_isOglVersion3orNewer)
     glGenerateMipmap(GL_TEXTURE_2D);
   VerifyGLState();

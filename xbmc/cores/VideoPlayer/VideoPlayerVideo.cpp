@@ -297,19 +297,12 @@ void CVideoPlayerVideo::OpenFrameTypeParser(const CDVDStreamInfo& hint)
 
 char CVideoPlayerVideo::GetFrameType(const DemuxPacket& packet)
 {
-  // While the graph is hidden only keyframes are parsed, which keeps the in-band
-  // parameter sets the parser needs once the graph is shown again
-  const bool shown = m_frameTypeParser && m_processInfo.IsVideoFrameGraphShown();
-  if (m_frameTypeParser && (shown || packet.m_keyFrame))
+  if (m_frameTypeParser)
   {
     uint8_t* data = nullptr;
     int size = 0;
     av_parser_parse2(m_frameTypeParser.get(), m_frameTypeContext.get(), &data, &size, packet.pData,
                      packet.iSize, AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
-  }
-
-  if (shown)
-  {
     switch (m_frameTypeParser->pict_type)
     {
       case AV_PICTURE_TYPE_I:

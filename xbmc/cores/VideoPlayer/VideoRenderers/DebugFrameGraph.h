@@ -40,8 +40,6 @@ public:
   CDebugFrameGraph();
   ~CDebugFrameGraph();
 
-  //! True at most a few times a second, when new frames should be passed to SetFrames
-  bool IsUpdateDue();
   void SetFrames(const DEBUG_INFO_FRAMES& frames);
   std::string GetLegend() const;
   //! Returns whether parts of the graph were drawn again and uploaded. Without update, new packets
@@ -107,7 +105,6 @@ private:
   int m_audioMode{0}; //!< 0 off, 1 overlay, 2 band
   bool m_redrawAll{true};
 
-  std::chrono::steady_clock::time_point m_lastUpdate;
   uint64_t m_drawnCount{0}; //!< m_frames.count when the graph was last drawn
   std::chrono::nanoseconds m_drawTime{0};
   std::chrono::nanoseconds m_drawCpu{0};
@@ -130,4 +127,18 @@ private:
   size_t m_front{0};
   //! Columns drawn since the last upload, as inclusive [first, last] pairs
   std::vector<std::pair<int, int>> m_dirty;
+
+  //! Cached AudioScaleMax() and FindStrongest() so GetLegend() and DrawChanged() don't scan twice
+  mutable uint64_t m_audioMaxSerial{0};
+  mutable unsigned int m_audioMaxWidth{0};
+  mutable bool m_audioMaxSweep{true};
+  mutable int m_audioMaxMode{-1};
+  mutable bool m_audioMaxValid{false};
+  mutable double m_cachedAudioMax{0.0};
+
+  mutable uint64_t m_strongestSerial{0};
+  mutable unsigned int m_strongestWidth{0};
+  mutable bool m_strongestSweep{true};
+  mutable bool m_strongestValid{false};
+  mutable std::optional<Strongest> m_cachedStrongest;
 };
