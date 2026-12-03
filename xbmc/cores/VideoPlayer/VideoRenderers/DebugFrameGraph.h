@@ -66,6 +66,8 @@ private:
   struct Buffer
   {
     std::unique_ptr<CTexture> texture;
+    //! Whether this buffer has been uploaded to the GPU at least once
+    bool initialized{false};
     //! Columns drawn since this buffer was last uploaded, as inclusive [first, last] pairs
     std::vector<std::pair<int, int>> missed;
   };
@@ -88,8 +90,6 @@ private:
   void Draw(
       int x1, int x2, double linearMax, double audioMax, const std::optional<Strongest>& strongest);
   void DrawChanged();
-  //! Upload the full graph to every buffer, return how many rectangles were uploaded
-  unsigned int UploadAll();
   //! Upload to the next buffer what it missed and the current changes, and make it the front
   unsigned int UploadChanged();
   //! Upload the given column intervals to one buffer, false if it had to upload everything

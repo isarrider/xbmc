@@ -266,6 +266,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     for (auto& buffer : m_buffers)
     {
       buffer.texture = CTexture::CreateTexture(width, height, XB_FMT_A8R8G8B8);
+      buffer.initialized = false;
       buffer.missed.clear();
       if (!buffer.texture)
       {
@@ -280,7 +281,6 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     m_redrawAll = true;
   }
 
-  const bool fullRedraw = m_redrawAll;
   if (update || m_redrawAll)
   {
     const auto drawStart = std::chrono::steady_clock::now();
@@ -292,15 +292,10 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   }
 
   bool uploaded = false;
-  if (fullRedraw)
-  {
-    m_uploadedRects = UploadAll();
-    uploaded = m_uploadedRects > 0;
-  }
-  else if (!m_dirty.empty())
+  if (!m_dirty.empty())
   {
     m_uploadedRects = UploadChanged();
-    uploaded = true;
+    uploaded = m_uploadedRects > 0;
   }
 
   const CTexture& texture = *m_buffers[m_front].texture;
@@ -337,33 +332,23 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   return uploaded;
 }
 
-unsigned int CDebugFrameGraph::UploadAll()
-{
-  unsigned int uploaded = 0;
-  for (auto& buffer : m_buffers)
-  {
-    if (!buffer.texture)
-      continue;
-    buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8,
-                           reinterpret_cast<const unsigned char*>(m_pixels.data()), true);
-    m_uploadedBytes += TextureBytes(*buffer.texture);
-    buffer.missed.clear();
-    ++uploaded;
-  }
-  m_dirty.clear();
-  return uploaded;
-}
-
 unsigned int CDebugFrameGraph::UploadChanged()
 {
-  m_front = (m_front + 1) % BUFFER_COUNT;
+  if (m_buffers[m_front].initialized)
+    m_front = (m_front + 1) % BUFFER_COUNT;
   for (size_t i = 0; i < BUFFER_COUNT; ++i)
   {
-    if (i != m_front)
+    if (i != m_front && m_buffers[i].initialized)
       m_buffers[i].missed.insert(m_buffers[i].missed.end(), m_dirty.begin(), m_dirty.end());
   }
 
   Buffer& buffer = m_buffers[m_front];
+  if (!buffer.texture)
+  {
+    m_dirty.clear();
+    return 0;
+  }
+
   std::vector<std::pair<int, int>> intervals = buffer.missed;
   intervals.insert(intervals.end(), m_dirty.begin(), m_dirty.end());
   MergeIntervals(intervals);
@@ -379,6 +364,14 @@ bool CDebugFrameGraph::UploadBuffer(Buffer& buffer,
                                     const std::vector<std::pair<int, int>>& intervals)
 {
   const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
+  if (!buffer.initialized)
+  {
+    buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
+    buffer.initialized = true;
+    m_uploadedBytes += TextureBytes(*buffer.texture);
+    return false;
+  }
+
   for (const auto& [first, last] : intervals)
   {
     const unsigned int x = static_cast<unsigned int>(first);
