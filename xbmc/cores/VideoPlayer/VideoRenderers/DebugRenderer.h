@@ -59,8 +59,8 @@ protected:
     void CreateSubtitlesStyle();
     //! The style is created again from the settings when the overlay is next shown
     void ResetStyle() { m_debugOverlayStyle.reset(); }
-    //! Lay out the text again with the next Render(), because it changed
-    void SetTextChanged() { m_textChanged = true; }
+    //! Lay out these lines with the next Render(), because the text changed
+    void SetLines(std::shared_ptr<CSubtitlesAdapter> adapter, std::vector<std::string> lines);
     //! A graphic was drawn again in this frame, so new text should wait for the next frame
     void SetGraphicsRedrawn(bool redrawn) { m_graphicsRedrawn = redrawn; }
     //! Free the laid out text, e.g. when the overlay is closed
@@ -81,6 +81,8 @@ protected:
     std::unique_ptr<CTextLayout> m_layout;
     //! A finished layout, which waits while a graphic was drawn again in the same frame
     std::unique_ptr<TextImages> m_ready;
+    std::shared_ptr<CSubtitlesAdapter> m_adapter;
+    std::vector<std::string> m_pendingLines;
     std::optional<std::chrono::nanoseconds> m_layoutTime;
     bool m_textChanged{true};
     bool m_graphicsRedrawn{false};
@@ -128,7 +130,7 @@ private:
   //! Give libass the lines, unless they are the ones it already has
   void SetLines(std::vector<std::string> lines);
 
-  CSubtitlesAdapter* m_adapter{nullptr};
+  std::shared_ptr<CSubtitlesAdapter> m_adapter;
   std::atomic_bool m_isInitialized{false};
   std::shared_ptr<CDVDOverlay> m_overlay;
   std::vector<std::string> m_lines;
