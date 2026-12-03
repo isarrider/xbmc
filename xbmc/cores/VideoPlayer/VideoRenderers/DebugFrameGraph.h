@@ -30,8 +30,9 @@ class CTexture;
  * Column i always shows packet i modulo the width, also in scroll mode, which only
  * moves where the columns are drawn. So a new packet changes a few columns, and only
  * the rectangles of the texture that hold them are redrawn and uploaded again. The
- * graph is uploaded to two textures in turn, so the GPU can still read the previous
- * frame while the next one is uploaded.
+ * graph alternates between two textures, so the GPU can still read the previous
+ * frame while the next one is uploaded, and the rectangles a texture missed are
+ * replayed when it is used again.
  */
 class CDebugFrameGraph
 {

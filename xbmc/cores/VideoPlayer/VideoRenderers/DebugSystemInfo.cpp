@@ -459,7 +459,7 @@ std::string CDebugSystemInfo::GetOverlaySummary() const
 
   // The slowest frames of the text and of each graphic, the part of a graphic's frame spent
   // drawing, the rest is mostly the upload, and how much of that the thread actually ran. For the
-  // frame size graph also how many rectangles it uploaded, one wide one after a change of scale.
+  // frame size graph also how many rectangles it uploaded, two wide ones after a change of scale.
   // Much less running than time passed means the thread waited, e.g. paused for other threads.
   // The text is laid out on a thread of its own, its slowest layout is not part of the frames.
   return StringUtils::Format(
