@@ -64,8 +64,6 @@ public:
   //! Forget the audio packet sizes, e.g. after a seek, so replayed packets aren't counted twice
   void ResetAudioPacketSizes();
   void GetVideoFrameSizes(DEBUG_INFO_FRAMES& info);
-  //! True while the debug renderer polls the frame sizes, i.e. the graph is shown
-  bool IsVideoFrameGraphShown();
   virtual EINTERLACEMETHOD GetFallbackDeintMethod();
   virtual void SetSwDeinterlacingMethods();
   void UpdateDeinterlacingMethods(std::list<EINTERLACEMETHOD> &methods);
@@ -179,7 +177,6 @@ protected:
   std::vector<DEBUG_INFO_FRAME> m_videoFrames;
   uint64_t m_videoFrameCount{0};
   uint64_t m_videoFrameSerial{0};
-  std::chrono::steady_clock::time_point m_videoFramesRead;
   struct AudioSlot
   {
     int64_t slot{INT64_MIN};
