@@ -13,9 +13,11 @@
 #include "guilib/GUITexture.h"
 #include "guilib/Texture.h"
 #include "guilib/TextureFormats.h"
+#include "rendering/RenderSystem.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
+#include "utils/log.h"
 
 #include <algorithm>
 #include <array>
@@ -38,8 +40,6 @@ constexpr uint32_t COLOR_AUDIO = 0xFFFF6AD5;
 constexpr double LOG_MIN = 4e3;
 constexpr double LOG_MAX = 4e6;
 constexpr unsigned int SWEEP_GAP = 16;
-// An update usually changes about 30 columns, and each changed strip is uploaded whole
-constexpr unsigned int STRIP_WIDTH = 64;
 constexpr auto UPDATE_INTERVAL = std::chrono::milliseconds(250);
 constexpr double AUDIO_BAND_SPLIT = 0.78; //!< share of the height for the video in band mode
 
@@ -100,6 +100,29 @@ double NiceCeil(double value)
       return step * magnitude;
   }
   return 10.0 * magnitude;
+}
+
+//! Sort inclusive column intervals and join overlapping or adjacent ones
+void MergeIntervals(std::vector<std::pair<int, int>>& intervals)
+{
+  if (intervals.empty())
+    return;
+  std::sort(intervals.begin(), intervals.end());
+  size_t merged = 0;
+  for (size_t i = 0; i < intervals.size(); ++i)
+  {
+    if (merged > 0 && intervals[i].first <= intervals[merged - 1].second + 1)
+      intervals[merged - 1].second = std::max(intervals[merged - 1].second, intervals[i].second);
+    else
+      intervals[merged++] = intervals[i];
+  }
+  intervals.resize(merged);
+}
+
+//! Bytes the texture takes on the GPU, including padding, when the whole texture is uploaded
+size_t TextureBytes(const CTexture& texture)
+{
+  return static_cast<size_t>(texture.GetTextureWidth()) * texture.GetTextureHeight() * 4;
 }
 } // namespace
 
@@ -222,33 +245,39 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
 {
   m_drawTime = {};
   m_drawCpu = {};
-  m_uploadedStrips = 0;
+  m_uploadedRects = 0;
+  m_uploadedBytes = 0;
   if (m_frames.frames.empty() || view.IsEmpty())
     return false;
 
+  const unsigned int maxWidth =
+      std::max(CServiceBroker::GetRenderSystem()->GetMaxTextureSize(), 1u);
   const unsigned int width =
-      std::min(static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX);
+      std::min({static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX,
+                maxWidth});
   const unsigned int height = std::max(
       static_cast<unsigned int>(view.Height() * static_cast<float>(m_heightPercent) / 100), 1u);
 
-  if (width != m_width || height != m_height || m_strips.empty())
+  if (width != m_width || height != m_height || !m_buffers[0].texture)
   {
     m_width = width;
     m_height = height;
-    // CTexture::Update() reads a padded texture's full width, also from the last row
-    m_pixels.assign(static_cast<size_t>(width) * height + STRIP_WIDTH, 0);
-    m_strips.clear();
-    for (unsigned int x = 0; x < width; x += STRIP_WIDTH)
+    m_pixels.assign(static_cast<size_t>(width) * height, 0);
+    for (auto& buffer : m_buffers)
     {
-      m_strips.push_back(
-          CTexture::CreateTexture(std::min(STRIP_WIDTH, width - x), height, XB_FMT_A8R8G8B8));
-      if (!m_strips.back())
+      buffer.texture = CTexture::CreateTexture(width, height, XB_FMT_A8R8G8B8);
+      buffer.initialized = false;
+      buffer.missed.clear();
+      if (!buffer.texture)
       {
-        m_strips.clear();
+        for (auto& failed : m_buffers)
+          failed = Buffer{};
+        m_dirty.clear();
         return false;
       }
     }
-    m_stripChanged.assign(m_strips.size(), false);
+    m_front = 0;
+    m_dirty.clear();
     m_redrawAll = true;
   }
 
@@ -256,55 +285,116 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   {
     const auto drawStart = std::chrono::steady_clock::now();
     const auto drawCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
+    m_dirty.clear();
     DrawChanged();
     m_drawTime = std::chrono::steady_clock::now() - drawStart;
     m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
   }
 
   bool uploaded = false;
-  for (size_t i = 0; i < m_strips.size(); ++i)
+  if (!m_dirty.empty())
   {
-    if (!m_stripChanged[i])
-      continue;
-    uploaded = true;
-    ++m_uploadedStrips;
-    const unsigned int x = static_cast<unsigned int>(i) * STRIP_WIDTH;
-    m_strips[i]->Update(m_strips[i]->GetWidth(), height, width * 4, XB_FMT_A8R8G8B8,
-                        reinterpret_cast<const unsigned char*>(m_pixels.data() + x), false);
-    m_stripChanged[i] = false;
+    m_uploadedRects = UploadChanged();
+    uploaded = m_uploadedRects > 0;
   }
+
+  const CTexture& texture = *m_buffers[m_front].texture;
+  const unsigned int imageWidth = texture.GetWidth();
+  const float bottom = view.y2;
+  const float top = bottom - static_cast<float>(height);
+  // The texture may be padded, e.g. to a power of two
+  const float u = static_cast<float>(imageWidth) / static_cast<float>(texture.GetTextureWidth());
+  const float v = static_cast<float>(height) / static_cast<float>(texture.GetTextureHeight());
 
   // In scroll mode the newest column is drawn at the right edge
   const unsigned int shift =
       m_sweep ? 0 : static_cast<unsigned int>((m_width - m_frames.count % m_width) % m_width);
-  const float bottom = view.y2;
-  const float top = bottom - static_cast<float>(height);
-
-  for (size_t i = 0; i < m_strips.size(); ++i)
+  if (shift == 0)
   {
-    const CTexture& strip = *m_strips[i];
-    const unsigned int stripX = static_cast<unsigned int>(i) * STRIP_WIDTH;
-    const unsigned int stripWidth = strip.GetWidth();
-    // The texture may be padded, e.g. to a power of two
-    const float u = static_cast<float>(stripWidth) / static_cast<float>(strip.GetTextureWidth());
-    const float v = static_cast<float>(height) / static_cast<float>(strip.GetTextureHeight());
-
-    // A strip that crosses the right edge after shifting continues at the left edge
-    const unsigned int x = (stripX + shift) % m_width;
-    const unsigned int part = std::min(stripWidth, m_width - x);
-    const CRect rect(view.x1 + static_cast<float>(x), top, view.x1 + static_cast<float>(x + part),
-                     bottom);
-    const CRect texCoords(0.0f, 0.0f, u * static_cast<float>(part) / static_cast<float>(stripWidth),
-                          v);
-    CGUITexture::DrawQuad(rect, 0xFFFFFFFF, m_strips[i].get(), &texCoords, -1.0f);
-    if (part < stripWidth)
-    {
-      const CRect restRect(view.x1, top, view.x1 + static_cast<float>(stripWidth - part), bottom);
-      const CRect restCoords(texCoords.x2, 0.0f, u, v);
-      CGUITexture::DrawQuad(restRect, 0xFFFFFFFF, m_strips[i].get(), &restCoords, -1.0f);
-    }
+    const CRect rect(view.x1, top, view.x1 + static_cast<float>(imageWidth), bottom);
+    const CRect texCoords(0.0f, 0.0f, u, v);
+    CGUITexture::DrawQuad(rect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &texCoords, -1.0f);
+  }
+  else
+  {
+    // The right part of the texture wraps around to the left edge
+    const float split = static_cast<float>(imageWidth - shift) / static_cast<float>(imageWidth);
+    const CRect leftRect(view.x1, top, view.x1 + static_cast<float>(shift), bottom);
+    const CRect leftCoords(split * u, 0.0f, u, v);
+    CGUITexture::DrawQuad(leftRect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &leftCoords,
+                          -1.0f);
+    const CRect rightRect(view.x1 + static_cast<float>(shift), top,
+                          view.x1 + static_cast<float>(imageWidth), bottom);
+    const CRect rightCoords(0.0f, 0.0f, split * u, v);
+    CGUITexture::DrawQuad(rightRect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &rightCoords,
+                          -1.0f);
   }
   return uploaded;
+}
+
+unsigned int CDebugFrameGraph::UploadChanged()
+{
+  if (m_buffers[m_front].initialized)
+    m_front = (m_front + 1) % BUFFER_COUNT;
+  for (size_t i = 0; i < BUFFER_COUNT; ++i)
+  {
+    if (i != m_front && m_buffers[i].initialized)
+      m_buffers[i].missed.insert(m_buffers[i].missed.end(), m_dirty.begin(), m_dirty.end());
+  }
+
+  Buffer& buffer = m_buffers[m_front];
+  if (!buffer.texture)
+  {
+    m_dirty.clear();
+    return 0;
+  }
+
+  std::vector<std::pair<int, int>> intervals = buffer.missed;
+  intervals.insert(intervals.end(), m_dirty.begin(), m_dirty.end());
+  MergeIntervals(intervals);
+  buffer.missed.clear();
+  m_dirty.clear();
+
+  if (!UploadBuffer(buffer, intervals))
+    return 1;
+  return static_cast<unsigned int>(intervals.size());
+}
+
+bool CDebugFrameGraph::UploadBuffer(Buffer& buffer,
+                                    const std::vector<std::pair<int, int>>& intervals)
+{
+  const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
+  if (!buffer.initialized)
+  {
+    buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
+    buffer.initialized = true;
+    m_uploadedBytes += TextureBytes(*buffer.texture);
+    return false;
+  }
+
+  for (const auto& [first, last] : intervals)
+  {
+    const unsigned int x = static_cast<unsigned int>(first);
+    const unsigned int width = static_cast<unsigned int>(last - first + 1);
+    const bool partial =
+        buffer.texture->UploadRect(x, 0, width, m_height, m_width * 4, pixels + x * 4);
+    if (!m_loggedUploadMode)
+    {
+      if (partial)
+        CLog::LogF(LOGINFO, "Frame graph: using partial texture uploads");
+      else
+        CLog::LogF(LOGINFO, "Frame graph: partial texture upload unavailable, using full uploads");
+      m_loggedUploadMode = true;
+    }
+    if (!partial)
+    {
+      buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
+      m_uploadedBytes += TextureBytes(*buffer.texture);
+      return false;
+    }
+    m_uploadedBytes += static_cast<size_t>(width) * m_height * 4;
+  }
+  return true;
 }
 
 void CDebugFrameGraph::Reset()
@@ -312,8 +402,10 @@ void CDebugFrameGraph::Reset()
   m_frames = DEBUG_INFO_FRAMES{};
   // Assigning {} would keep the capacity
   m_pixels = std::vector<uint32_t>();
-  m_strips.clear();
-  m_stripChanged.clear();
+  for (auto& buffer : m_buffers)
+    buffer = Buffer{};
+  m_dirty.clear();
+  m_front = 0;
   m_width = 0;
   m_height = 0;
   m_drawnCount = 0;
@@ -442,6 +534,9 @@ void CDebugFrameGraph::DrawChanged()
 void CDebugFrameGraph::Draw(
     int x1, int x2, double linearMax, double audioMax, const std::optional<Strongest>& strongest)
 {
+  if (x1 > x2)
+    return;
+
   const int w = static_cast<int>(m_width);
   const int h = static_cast<int>(m_height);
   const auto& frames = m_frames.frames;
@@ -451,9 +546,7 @@ void CDebugFrameGraph::Draw(
     auto row = m_pixels.begin() + static_cast<ptrdiff_t>(y) * w;
     std::fill(row + x1, row + x2 + 1, COLOR_BACKDROP);
   }
-  for (unsigned int strip = static_cast<unsigned int>(x1) / STRIP_WIDTH;
-       strip <= static_cast<unsigned int>(x2) / STRIP_WIDTH; ++strip)
-    m_stripChanged[strip] = true;
+  m_dirty.emplace_back(x1, x2);
 
   const auto put = [&](int x, int y, uint32_t color)
   {

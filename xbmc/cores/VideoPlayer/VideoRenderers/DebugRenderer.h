@@ -19,6 +19,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -41,7 +42,8 @@ public:
   {
     m_systemInfo.AddOverlayTime(total, m_graphicsTime, {m_graphTime, m_cpuTime, m_framesTime},
                                 {m_graphDraw, m_cpuDraw, m_framesDraw}, totalCpu, m_graphicsCpu,
-                                {m_graphDrawCpu, m_cpuDrawCpu, m_framesDrawCpu}, m_graphStrips);
+                                {m_graphDrawCpu, m_cpuDrawCpu, m_framesDrawCpu}, m_graphRects,
+                                m_graphBytes);
   }
   void Flush();
 
@@ -108,7 +110,8 @@ protected:
   std::chrono::nanoseconds m_graphDrawCpu{0};
   std::chrono::nanoseconds m_cpuDrawCpu{0};
   std::chrono::nanoseconds m_framesDrawCpu{0};
-  unsigned int m_graphStrips{0}; //!< uploaded by the frame size graph in the last Render()
+  unsigned int m_graphRects{0}; //!< uploaded by the frame size graph in the last Render()
+  size_t m_graphBytes{0}; //!< bytes uploaded by the frame size graph in the last Render()
   bool m_showFrameGraph{false};
 
 private:

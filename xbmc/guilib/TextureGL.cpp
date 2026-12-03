@@ -166,6 +166,10 @@ void CGLTexture::DestroyTextureObject()
 {
   if (m_texture)
     CServiceBroker::GetGUI()->GetTextureManager().ReleaseHwTexture(m_texture);
+  m_texture = 0;
+  m_gpuWidth = 0;
+  m_gpuHeight = 0;
+  m_gpuFormat = KD_TEX_FMT_UNKNOWN;
 }
 
 void CGLTexture::LoadToGPU()
@@ -257,13 +261,32 @@ void CGLTexture::LoadToGPU()
   const int formatType = m_textureFormat & KD_TEX_FMT_TYPE_MASK;
   if (formatType == KD_TEX_FMT_SDR || formatType == KD_TEX_FMT_HDR)
   {
-    glTexImage2D(GL_TEXTURE_2D, 0, glFormat.internalFormat, m_textureWidth, m_textureHeight, 0,
-                 glFormat.format, glFormat.type, m_pixels);
+    // Reuse the storage when only the pixels changed. glTexImage2D would allocate a new texture
+    // image on every update, which makes streaming textures such as the debug overlay's graphics
+    // wait for the GPU.
+    const bool reuse = m_texture != 0 && m_gpuWidth == m_textureWidth &&
+                       m_gpuHeight == m_textureHeight && m_gpuFormat == m_textureFormat;
+    if (reuse)
+    {
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, m_textureWidth, m_textureHeight, glFormat.format,
+                      glFormat.type, m_pixels);
+    }
+    else
+    {
+      glTexImage2D(GL_TEXTURE_2D, 0, glFormat.internalFormat, m_textureWidth, m_textureHeight, 0,
+                   glFormat.format, glFormat.type, m_pixels);
+      m_gpuWidth = m_textureWidth;
+      m_gpuHeight = m_textureHeight;
+      m_gpuFormat = m_textureFormat;
+    }
   }
   else
   {
     glCompressedTexImage2D(GL_TEXTURE_2D, 0, glFormat.internalFormat, m_textureWidth,
                            m_textureHeight, 0, GetPitch() * GetRows(), m_pixels);
+    m_gpuWidth = m_textureWidth;
+    m_gpuHeight = m_textureHeight;
+    m_gpuFormat = m_textureFormat;
   }
 
   if (IsMipmapped() && m_isOglVersion3orNewer)
@@ -278,6 +301,45 @@ void CGLTexture::LoadToGPU()
   }
 
   m_loadedToGPU = true;
+}
+
+bool CGLTexture::UploadRect(unsigned int x,
+                            unsigned int y,
+                            unsigned int width,
+                            unsigned int height,
+                            unsigned int pitch,
+                            const unsigned char* pixels)
+{
+  if (!m_texture || !pixels || width == 0 || height == 0)
+    return false;
+  if (m_gpuWidth != m_textureWidth || m_gpuHeight != m_textureHeight ||
+      m_gpuFormat != m_textureFormat)
+    return false;
+  if (x + width > m_textureWidth || y + height > m_textureHeight)
+    return false;
+
+  const int formatType = m_textureFormat & KD_TEX_FMT_TYPE_MASK;
+  if (formatType != KD_TEX_FMT_SDR)
+    return false;
+
+  const TextureFormat glFormat = GetFormatGL(m_textureFormat);
+  if (glFormat.internalFormat == GL_FALSE || glFormat.type != GL_UNSIGNED_BYTE)
+    return false;
+
+  const unsigned int bytesPerPixel = static_cast<unsigned int>(
+      KODI::UTILS::GL::glFormatElementByteCount(glFormat.format));
+  if (bytesPerPixel == 0 || pitch < width * bytesPerPixel || pitch % bytesPerPixel != 0)
+    return false;
+
+  glBindTexture(GL_TEXTURE_2D, m_texture);
+  glPixelStorei(GL_UNPACK_ROW_LENGTH, pitch / bytesPerPixel);
+  glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, glFormat.format, glFormat.type, pixels);
+  glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  if (IsMipmapped() && m_isOglVersion3orNewer)
+    glGenerateMipmap(GL_TEXTURE_2D);
+  VerifyGLState();
+
+  return true;
 }
 
 void CGLTexture::SyncGPU()
