@@ -21,14 +21,12 @@
 #include "utils/MemUtils.h"
 #include "utils/log.h"
 
+#include <atomic>
 #include <memory>
-
-#if defined(TARGET_ANDROID)
-#include <EGL/egl.h>
-#endif
 
 namespace
 {
+std::atomic<uint64_t> g_glesContextGen{1};
 // clang-format off
 // GLES 2.0 texture formats.
 // Any extension used here is in the core 3.0 profile (except BGRA)
@@ -203,24 +201,23 @@ void CGLESTexture::CreateTextureObject()
   glGenTextures(1, (GLuint*)&m_texture);
 }
 
+void CGLESTexture::NotifyContextReset()
+{
+  g_glesContextGen.fetch_add(1, std::memory_order_release);
+}
+
 void CGLESTexture::DestroyTextureObject()
 {
-  if (m_texture)
-  {
-#if defined(TARGET_ANDROID)
-    // Only release the handle if it still belongs to the current EGL context; stale handles
-    // from a destroyed context must not be deleted on the new context.
-    if (!m_eglContext || eglGetCurrentContext() == m_eglContext)
-      CServiceBroker::GetGUI()->GetTextureManager().ReleaseHwTexture(m_texture);
-    m_eglContext = nullptr;
-#else
+  // Compare against the global context generation (thread-safe for off-thread destruction) so
+  // handles from the active context are released while handles from a destroyed context are not.
+  const uint64_t currentGen = g_glesContextGen.load(std::memory_order_acquire);
+  if (m_texture && (m_contextGen == 0 || m_contextGen == currentGen))
     CServiceBroker::GetGUI()->GetTextureManager().ReleaseHwTexture(m_texture);
-#endif
-  }
   m_texture = 0;
   m_gpuWidth = 0;
   m_gpuHeight = 0;
   m_gpuFormat = KD_TEX_FMT_UNKNOWN;
+  m_contextGen = 0;
 }
 
 void CGLESTexture::LoadToGPU()
@@ -230,27 +227,23 @@ void CGLESTexture::LoadToGPU()
     // nothing to load - probably same image (no change)
     return;
   }
-#if defined(TARGET_ANDROID)
-  const EGLContext currentContext = eglGetCurrentContext();
-  if (m_texture != 0 && m_eglContext != nullptr && currentContext != m_eglContext)
+  const uint64_t currentGen = g_glesContextGen.load(std::memory_order_acquire);
+  if (m_texture != 0 && m_contextGen != 0 && m_contextGen != currentGen)
   {
-    // EGL context was recreated (e.g. Android resume); drop the dead handle so new storage is
+    // Context was recreated (e.g. Android resume); drop the dead handle so new storage is
     // allocated with glTexImage2D below.
     m_texture = 0;
     m_gpuWidth = 0;
     m_gpuHeight = 0;
     m_gpuFormat = KD_TEX_FMT_UNKNOWN;
-    m_eglContext = nullptr;
+    m_contextGen = 0;
   }
-#endif
   if (m_texture == 0)
   {
     // Have OpenGL generate a texture object handle for us
     // this happens only one time - the first time the texture is loaded
     CreateTextureObject();
-#if defined(TARGET_ANDROID)
-    m_eglContext = currentContext;
-#endif
+    m_contextGen = currentGen;
   }
 
   // Bind the texture object
@@ -406,11 +399,9 @@ bool CGLESTexture::UploadRect(unsigned int x,
 {
   if (!m_texture || !pixels || width == 0 || height == 0)
     return false;
-#if defined(TARGET_ANDROID)
-  // If the EGL context changed, fall back so the caller reallocates via LoadToGPU().
-  if (m_eglContext != nullptr && eglGetCurrentContext() != m_eglContext)
+  // If the context changed, fall back so the caller reallocates via LoadToGPU().
+  if (m_contextGen != 0 && m_contextGen != g_glesContextGen.load(std::memory_order_acquire))
     return false;
-#endif
   // GL_UNPACK_ROW_LENGTH is only guaranteed to be available on GLES 3.0.
   if (!m_isGLESVersion30orNewer)
     return false;
@@ -463,13 +454,12 @@ bool CGLESTexture::UploadRect(unsigned int x,
 void CGLESTexture::BindToUnit(unsigned int unit)
 {
   glActiveTexture(GL_TEXTURE0 + unit);
-#if defined(TARGET_ANDROID)
-  if (m_texture != 0 && m_eglContext != nullptr && eglGetCurrentContext() != m_eglContext)
+  if (m_texture != 0 && m_contextGen != 0 &&
+      m_contextGen != g_glesContextGen.load(std::memory_order_relaxed))
   {
     glBindTexture(GL_TEXTURE_2D, 0);
     return;
   }
-#endif
   glBindTexture(GL_TEXTURE_2D, m_texture);
 }
 

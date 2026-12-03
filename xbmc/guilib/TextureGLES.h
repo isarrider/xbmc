@@ -12,6 +12,8 @@
 
 #include "system_gl.h"
 
+#include <cstdint>
+
 struct TextureFormat
 {
   GLenum internalFormat{GL_FALSE};
@@ -49,6 +51,8 @@ public:
 
   // GLES interface
   GLuint GetTextureID() const;
+  //! Notify that the GLES/EGL context was created or destroyed so stale handles are dropped
+  static void NotifyContextReset();
 
 protected:
   void SetSwizzle(bool swapRB);
@@ -62,8 +66,6 @@ protected:
   GLuint m_gpuWidth{0};
   GLuint m_gpuHeight{0};
   KD_TEX_FMT m_gpuFormat{KD_TEX_FMT_UNKNOWN};
-#if defined(TARGET_ANDROID)
-  //! EGLContext that owns m_texture, used to detect context loss across Android resume
-  void* m_eglContext{nullptr};
-#endif
+  //! Context generation that owns m_texture, 0 if none
+  uint64_t m_contextGen{0};
 };
