@@ -658,6 +658,8 @@ void CDebugFrameGraph::Draw(
   const size_t window = AverageWindow();
   double sum = 0.0;
   size_t summed = frames.size();
+  int prevY = 0;
+  size_t prevYIndex = frames.size();
   for (const size_t i : indices)
   {
     if (summed + 1 == i)
@@ -678,10 +680,16 @@ void CDebugFrameGraph::Draw(
 
     const int y = toY(sum / static_cast<double>(window));
     // Join the line of the previous packet, if it has one
-    const int fromY =
-        i > first && i >= window
-            ? toY((sum - frames[i].size + frames[i - window].size) / static_cast<double>(window))
-            : y;
+    int fromY = y;
+    if (i > first && i >= window)
+    {
+      if (prevYIndex + 1 == i)
+        fromY = prevY;
+      else
+        fromY = toY((sum - frames[i].size + frames[i - window].size) / static_cast<double>(window));
+    }
+    prevY = y;
+    prevYIndex = i;
     const int x = toX(i);
     vline(x, fromY, y, COLOR_AVERAGE);
     vline(x, fromY + 1, y + 1, COLOR_AVERAGE);
