@@ -355,8 +355,6 @@ void CProcessInfo::GetVideoFrameSizes(DEBUG_INFO_FRAMES& info)
 
   std::unique_lock lock(m_videoFramesSection);
 
-  m_videoFramesRead = std::chrono::steady_clock::now();
-
   if (info.serial == m_videoFrameSerial)
     return;
 
@@ -396,13 +394,6 @@ void CProcessInfo::GetVideoFrameSizes(DEBUG_INFO_FRAMES& info)
     }
     info.audioRates.push_back(rate);
   }
-}
-
-bool CProcessInfo::IsVideoFrameGraphShown()
-{
-  std::unique_lock lock(m_videoFramesSection);
-
-  return std::chrono::steady_clock::now() - m_videoFramesRead < std::chrono::seconds(1);
 }
 
 EINTERLACEMETHOD CProcessInfo::GetFallbackDeintMethod()

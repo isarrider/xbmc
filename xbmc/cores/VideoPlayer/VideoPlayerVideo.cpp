@@ -297,24 +297,27 @@ void CVideoPlayerVideo::OpenFrameTypeParser(const CDVDStreamInfo& hint)
 
 char CVideoPlayerVideo::GetFrameType(const DemuxPacket& packet)
 {
-  if (m_frameTypeParser)
+  if (m_frameTypeParser && packet.pData && packet.iSize > 0)
   {
     uint8_t* data = nullptr;
     int size = 0;
     av_parser_parse2(m_frameTypeParser.get(), m_frameTypeContext.get(), &data, &size, packet.pData,
                      packet.iSize, AV_NOPTS_VALUE, AV_NOPTS_VALUE, 0);
-    switch (m_frameTypeParser->pict_type)
+    if (size > 0)
     {
-      case AV_PICTURE_TYPE_I:
-      case AV_PICTURE_TYPE_SI:
-        return 'I';
-      case AV_PICTURE_TYPE_P:
-      case AV_PICTURE_TYPE_SP:
-        return 'P';
-      case AV_PICTURE_TYPE_B:
-        return 'B';
-      default:
-        break;
+      switch (m_frameTypeParser->pict_type)
+      {
+        case AV_PICTURE_TYPE_I:
+        case AV_PICTURE_TYPE_SI:
+          return 'I';
+        case AV_PICTURE_TYPE_P:
+        case AV_PICTURE_TYPE_SP:
+          return 'P';
+        case AV_PICTURE_TYPE_B:
+          return 'B';
+        default:
+          break;
+      }
     }
   }
 
