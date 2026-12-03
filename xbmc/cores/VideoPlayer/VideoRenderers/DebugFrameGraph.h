@@ -35,8 +35,6 @@ public:
   CDebugFrameGraph();
   ~CDebugFrameGraph();
 
-  //! True at most a few times a second, when new frames should be passed to SetFrames
-  bool IsUpdateDue();
   void SetFrames(const DEBUG_INFO_FRAMES& frames);
   std::string GetLegend() const;
   //! Returns whether parts of the graph were drawn again and uploaded. Without update, new packets
@@ -83,7 +81,6 @@ private:
   int m_audioMode{0}; //!< 0 off, 1 overlay, 2 band
   bool m_redrawAll{true};
 
-  std::chrono::steady_clock::time_point m_lastUpdate;
   uint64_t m_drawnCount{0}; //!< m_frames.count when the graph was last drawn
   std::chrono::nanoseconds m_drawTime{0};
   std::chrono::nanoseconds m_drawCpu{0};

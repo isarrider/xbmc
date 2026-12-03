@@ -46,7 +46,7 @@ constexpr float GRAPHICS_MARGIN = 8.0f;
 struct CDebugRenderer::TextImages
 {
   std::vector<ASS_Image> images; //!< linked through next, once complete
-  std::vector<std::vector<unsigned char>> bitmaps;
+  std::vector<unsigned char> bitmapPool;
   KODI::SUBTITLES::STYLE::renderOpts opts{};
   bool changed{false}; //!< whether libass reported a change since the last layout handed over
   std::chrono::nanoseconds time{0};
@@ -121,24 +121,34 @@ private:
       // Only this thread lays out the debug text, so the images stay valid until it copied them
       ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
       auto result = std::make_unique<TextImages>();
+      size_t imageCount = 0;
+      size_t totalBytes = 0;
       for (const ASS_Image* image = images; image; image = image->next)
       {
         // Invisible images are skipped when the overlay is created anyway
         if ((image->color & 0xFF) == 0xFF || image->w <= 0 || image->h <= 0)
           continue;
-        std::vector<unsigned char>& bitmap = result->bitmaps.emplace_back(
-            static_cast<size_t>(image->w) * static_cast<size_t>(image->h));
+        ++imageCount;
+        totalBytes += static_cast<size_t>(image->w) * static_cast<size_t>(image->h);
+      }
+      result->images.reserve(imageCount);
+      result->bitmapPool.resize(totalBytes);
+      size_t offset = 0;
+      for (const ASS_Image* image = images; image; image = image->next)
+      {
+        if ((image->color & 0xFF) == 0xFF || image->w <= 0 || image->h <= 0)
+          continue;
+        unsigned char* dst = result->bitmapPool.data() + offset;
         for (int y = 0; y < image->h; ++y)
-          std::memcpy(bitmap.data() + static_cast<size_t>(y) * image->w,
+          std::memcpy(dst + static_cast<size_t>(y) * image->w,
                       image->bitmap + static_cast<size_t>(y) * image->stride, image->w);
         ASS_Image& copy = result->images.emplace_back(*image);
+        copy.bitmap = dst;
         copy.stride = image->w;
+        offset += static_cast<size_t>(image->w) * static_cast<size_t>(image->h);
       }
       for (size_t i = 0; i < result->images.size(); ++i)
-      {
-        result->images[i].bitmap = result->bitmaps[i].data();
         result->images[i].next = i + 1 < result->images.size() ? &result->images[i + 1] : nullptr;
-      }
       result->opts = job->opts;
       result->changed = changes > 0;
       result->time = std::chrono::steady_clock::now() - start;

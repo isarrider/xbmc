@@ -40,7 +40,6 @@ constexpr double LOG_MAX = 4e6;
 constexpr unsigned int SWEEP_GAP = 16;
 // An update usually changes about 30 columns, and each changed strip is uploaded whole
 constexpr unsigned int STRIP_WIDTH = 64;
-constexpr auto UPDATE_INTERVAL = std::chrono::milliseconds(250);
 constexpr double AUDIO_BAND_SPLIT = 0.78; //!< share of the height for the video in band mode
 
 //! 5x7 pixel glyphs for the grid labels, one row per entry, bit 4 is the left column
@@ -131,16 +130,6 @@ void CDebugFrameGraph::SetFrames(const DEBUG_INFO_FRAMES& frames)
   if (frames.count < m_frames.count)
     m_redrawAll = true;
   m_frames = frames;
-}
-
-bool CDebugFrameGraph::IsUpdateDue()
-{
-  const auto now = std::chrono::steady_clock::now();
-  if (now - m_lastUpdate < UPDATE_INTERVAL)
-    return false;
-
-  m_lastUpdate = now;
-  return true;
 }
 
 unsigned int CDebugFrameGraph::AverageWindow() const
