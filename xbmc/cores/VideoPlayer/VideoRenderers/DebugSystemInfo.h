@@ -12,6 +12,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -38,6 +39,7 @@ public:
   //! Add the render thread's time for the overlay in one frame, in total and for its graphics
   //! graphic and draw: the frame size, CPU and frame time graphics, in total and for drawing
   //! totalCpu, graphicsCpu and drawCpu: the parts of those the thread actually ran
+  //! graphRects and graphBytes: the rectangles and bytes the frame size graph uploaded
   void AddOverlayTime(std::chrono::nanoseconds total,
                       std::chrono::nanoseconds graphics,
                       const std::array<std::chrono::nanoseconds, 3>& graphic,
@@ -45,7 +47,8 @@ public:
                       std::chrono::nanoseconds totalCpu,
                       std::chrono::nanoseconds graphicsCpu,
                       const std::array<std::chrono::nanoseconds, 3>& drawCpu,
-                      unsigned int graphRects);
+                      unsigned int graphRects,
+                      size_t graphBytes);
   //! Add how long libass took to lay out the text, on its own thread
   void AddTextLayoutTime(std::chrono::nanoseconds time);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
@@ -110,6 +113,7 @@ private:
   std::array<std::chrono::nanoseconds, 3> m_graphicMaxDraw{};
   std::array<std::chrono::nanoseconds, 3> m_graphicMaxDrawCpu{};
   unsigned int m_graphMaxRects{0}; //!< uploaded in the frame size graph's slowest frame
+  size_t m_graphMaxBytes{0}; //!< bytes uploaded in the frame size graph's slowest frame
   unsigned int m_overlayFrames{0};
   float m_overlayMs{-1.0f}; //!< per frame over the last second, negative if not known yet
   float m_graphicsMs{-1.0f};
@@ -122,6 +126,7 @@ private:
   std::array<float, 3> m_graphicMaxDrawMs{};
   std::array<float, 3> m_graphicMaxDrawCpuMs{};
   unsigned int m_graphMaxRectsShown{0};
+  size_t m_graphMaxBytesShown{0};
   Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;

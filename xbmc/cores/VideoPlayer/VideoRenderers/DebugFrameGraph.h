@@ -53,6 +53,8 @@ public:
   std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
   //! How many texture rectangles the last Render() uploaded
   unsigned int UploadedRects() const { return m_uploadedRects; }
+  //! How many bytes of texture data the last Render() uploaded
+  size_t UploadedBytes() const { return m_uploadedBytes; }
   //! Free the frames, pixels and textures, e.g. when the overlay is closed
   void Reset();
 
@@ -110,6 +112,9 @@ private:
   std::chrono::nanoseconds m_drawTime{0};
   std::chrono::nanoseconds m_drawCpu{0};
   unsigned int m_uploadedRects{0};
+  size_t m_uploadedBytes{0};
+  //! Whether the first partial upload attempt was logged, so the log tells which path is used
+  bool m_loggedUploadMode{false};
   double m_drawnLinearMax{0.0};
   double m_drawnAudioMax{0.0};
   //! The strongest second's last packet, counted like m_frames.count, and its marker's columns

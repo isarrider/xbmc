@@ -17,6 +17,7 @@
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
+#include "utils/log.h"
 
 #include <algorithm>
 #include <array>
@@ -116,6 +117,12 @@ void MergeIntervals(std::vector<std::pair<int, int>>& intervals)
       intervals[merged++] = intervals[i];
   }
   intervals.resize(merged);
+}
+
+//! Bytes the texture takes on the GPU, including padding, when the whole texture is uploaded
+size_t TextureBytes(const CTexture& texture)
+{
+  return static_cast<size_t>(texture.GetTextureWidth()) * texture.GetTextureHeight() * 4;
 }
 } // namespace
 
@@ -239,6 +246,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   m_drawTime = {};
   m_drawCpu = {};
   m_uploadedRects = 0;
+  m_uploadedBytes = 0;
   if (m_frames.frames.empty() || view.IsEmpty())
     return false;
 
@@ -338,6 +346,7 @@ unsigned int CDebugFrameGraph::UploadAll()
       continue;
     buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8,
                            reinterpret_cast<const unsigned char*>(m_pixels.data()), true);
+    m_uploadedBytes += TextureBytes(*buffer.texture);
     buffer.missed.clear();
     ++uploaded;
   }
@@ -374,11 +383,23 @@ bool CDebugFrameGraph::UploadBuffer(Buffer& buffer,
   {
     const unsigned int x = static_cast<unsigned int>(first);
     const unsigned int width = static_cast<unsigned int>(last - first + 1);
-    if (!buffer.texture->UploadRect(x, 0, width, m_height, m_width * 4, pixels + x * 4))
+    const bool partial =
+        buffer.texture->UploadRect(x, 0, width, m_height, m_width * 4, pixels + x * 4);
+    if (!m_loggedUploadMode)
+    {
+      if (partial)
+        CLog::LogF(LOGINFO, "Frame graph: using partial texture uploads");
+      else
+        CLog::LogF(LOGINFO, "Frame graph: partial texture upload unavailable, using full uploads");
+      m_loggedUploadMode = true;
+    }
+    if (!partial)
     {
       buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
+      m_uploadedBytes += TextureBytes(*buffer.texture);
       return false;
     }
+    m_uploadedBytes += static_cast<size_t>(width) * m_height * 4;
   }
   return true;
 }

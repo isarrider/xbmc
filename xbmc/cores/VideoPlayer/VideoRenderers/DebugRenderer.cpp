@@ -425,6 +425,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
   m_graphDraw = m_cpuDraw = m_framesDraw = {};
   m_graphDrawCpu = m_cpuDrawCpu = m_framesDrawCpu = {};
   m_graphRects = 0;
+  m_graphBytes = 0;
   bool redrawn = false;
   if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
   {
@@ -441,6 +442,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
       m_graphDraw = m_frameGraph.DrawTime();
       m_graphDrawCpu = m_frameGraph.DrawCpuTime();
       m_graphRects = m_frameGraph.UploadedRects();
+      m_graphBytes = m_frameGraph.UploadedBytes();
     }
     RenderGraphics(view, layout);
   }
