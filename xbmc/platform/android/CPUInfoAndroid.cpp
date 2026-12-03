@@ -117,7 +117,7 @@ int CCPUInfoAndroid::GetUsedPercentage()
     const int fd = openat(taskDirFd, statPath, O_RDONLY | O_CLOEXEC);
     if (fd < 0)
       continue;
-    char buf[512];
+    char buf[1024];
     const ssize_t bytes = read(fd, buf, sizeof(buf) - 1);
     close(fd);
     if (bytes <= 0)
