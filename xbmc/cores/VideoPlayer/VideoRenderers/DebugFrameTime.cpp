@@ -36,7 +36,7 @@ std::atomic<bool> g_enabled{false};
 bool g_inFrame = false;
 std::chrono::steady_clock::time_point g_frameStart;
 Stats g_stats;
-float g_budgetMs = 0.0f;
+std::atomic<float> g_budgetMs{0.0f};
 double g_sumMs = 0.0;
 
 #if defined(TARGET_ANDROID)
@@ -259,13 +259,14 @@ void KODI::DEBUG_FRAME_TIME::EndFrame()
   ++g_stats.frames;
   g_sumMs += static_cast<double>(ms);
   g_stats.maxMs = std::max(g_stats.maxMs, ms);
-  if (g_budgetMs > 0.0f && ms > g_budgetMs)
+  const float budgetMs = g_budgetMs.load(std::memory_order_relaxed);
+  if (budgetMs > 0.0f && ms > budgetMs)
     ++g_stats.overBudget;
 }
 
 void KODI::DEBUG_FRAME_TIME::SetBudget(float ms)
 {
-  g_budgetMs = ms;
+  g_budgetMs.store(ms, std::memory_order_relaxed);
 }
 
 Stats KODI::DEBUG_FRAME_TIME::Take()

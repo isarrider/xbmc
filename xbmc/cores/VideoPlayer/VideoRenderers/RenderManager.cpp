@@ -460,6 +460,7 @@ void CRenderManager::UnInit()
 
   m_overlays.UnInit();
   m_debugRenderer.Dispose();
+  m_debugFrames = {};
 
   m_captureBlit.reset();
   DeleteRenderer();
@@ -910,7 +911,10 @@ void CRenderManager::ToggleDebug()
   if (isEnabled)
     m_debugRenderer.Initialize();
   else
+  {
     m_debugRenderer.Dispose();
+    m_debugFrames = {};
+  }
 
   m_renderDebug = isEnabled;
   m_debugTimer.SetExpired();
@@ -924,7 +928,10 @@ void CRenderManager::ToggleDebugVideo()
   if (isEnabled)
     m_debugRenderer.Initialize();
   else
+  {
     m_debugRenderer.Dispose();
+    m_debugFrames = {};
+  }
 
   m_renderDebug = isEnabled;
   m_debugTimer.SetExpired();
