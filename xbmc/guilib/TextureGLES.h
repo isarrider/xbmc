@@ -62,4 +62,8 @@ protected:
   GLuint m_gpuWidth{0};
   GLuint m_gpuHeight{0};
   KD_TEX_FMT m_gpuFormat{KD_TEX_FMT_UNKNOWN};
+#if defined(TARGET_ANDROID)
+  //! EGLContext that owns m_texture, used to detect context loss across Android resume
+  void* m_eglContext{nullptr};
+#endif
 };
