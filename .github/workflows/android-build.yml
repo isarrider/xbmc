@@ -165,6 +165,17 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore
 
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('tools/android/packaging/xbmc/build.gradle*', 'tools/android/packaging/xbmc/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-
+
       - name: Package APK
         working-directory: build
         env:
@@ -177,9 +188,18 @@ jobs:
             export KODI_ANDROID_STORE_PASSWORD="$KEYSTORE_PASSWORD"
             export KODI_ANDROID_KEY_PASSWORD="$KEYSTORE_PASSWORD"
           fi
-          make apk
+          make apk || (sleep 30 && make apk)
           ls -la "$GITHUB_WORKSPACE"/*.apk
           rm -f ~/.android/kodi-test.keystore
+
+      - name: Save Gradle cache
+        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
