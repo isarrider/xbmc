@@ -208,8 +208,27 @@ std::string CDebugFrameGraph::GetLegend() const
 
   const size_t shown = VisibleCount();
   double peak = 0.0;
+  size_t iCount = 0;
+  size_t pCount = 0;
+  size_t bCount = 0;
   for (size_t i = frames.size() - shown; i < frames.size(); ++i)
+  {
     peak = std::max(peak, static_cast<double>(frames[i].size));
+    switch (frames[i].type)
+    {
+      case 'I':
+        ++iCount;
+        break;
+      case 'P':
+        ++pCount;
+        break;
+      case 'B':
+        ++bCount;
+        break;
+      default:
+        break;
+    }
+  }
 
   const size_t window = std::min<size_t>(AverageWindow(), frames.size());
   double sum = 0.0;
@@ -218,8 +237,19 @@ std::string CDebugFrameGraph::GetLegend() const
   const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
   const double rate = sum / static_cast<double>(window) * fps * 8 / 1e6;
 
-  const bool frameTypes = std::any_of(frames.begin(), frames.end(), [](const auto& frame)
-                                      { return frame.type == 'P' || frame.type == 'B'; });
+  std::string types;
+  if (pCount > 0 || bCount > 0)
+  {
+    const double total = static_cast<double>(iCount + pCount + bCount);
+    types = StringUtils::Format(
+        "{{\\c&H47B5FF&}}I {:.1f}% {{\\c&H84DC3D&}}P {:.1f}% {{\\c&HFF8C3F&}}B {:.1f}%{{\\c}}",
+        100.0 * static_cast<double>(iCount) / total, 100.0 * static_cast<double>(pCount) / total,
+        100.0 * static_cast<double>(bCount) / total);
+  }
+  else
+  {
+    types = "{\\c&H47B5FF&}keyframes{\\c}";
+  }
 
   std::string audio;
   if (const double scaleMax = AudioScaleMax(); scaleMax > 0.0)
@@ -236,12 +266,9 @@ std::string CDebugFrameGraph::GetLegend() const
     strongestRate = StringUtils::Format("1 s max {:.1f} Mb/s, ", strongest->rate);
 
   // The frame types and the audio are written in the colours of their dots and line
-  return StringUtils::Format(
-      "Frame sizes ({}, {}): peak {:.2f} MB, 1 s avg {:.1f} Mb/s, {}{}{}",
-      m_logScale ? "log" : "lin", m_sweep ? "sweep" : "scroll", peak / 1e6, rate, strongestRate,
-      frameTypes ? "{\\c&H47B5FF&}I {\\c&H84DC3D&}P {\\c&HFF8C3F&}B{\\c} frames"
-                 : "{\\c&H47B5FF&}keyframes{\\c}",
-      audio);
+  return StringUtils::Format("Frame sizes ({}, {}): peak {:.2f} MB, 1 s avg {:.1f} Mb/s, {}{}{}",
+                             m_logScale ? "log" : "lin", m_sweep ? "sweep" : "scroll", peak / 1e6,
+                             rate, strongestRate, types, audio);
 }
 
 bool CDebugFrameGraph::Render(const CRect& view, bool update)
