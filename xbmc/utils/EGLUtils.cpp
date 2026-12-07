@@ -11,9 +11,6 @@
 #include "ServiceBroker.h"
 #include "StringUtils.h"
 #include "guilib/IDirtyRegionSolver.h"
-#if defined(HAS_GLES)
-#include "guilib/TextureGLES.h"
-#endif
 #include "log.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
@@ -431,9 +428,6 @@ bool CEGLContextUtils::CreateContext(CEGLAttributesVec contextAttribs)
     CLog::Log(LOGDEBUG, "Failed to create EGL context (EGL error {})", eglGetError());
     return false;
   }
-#if defined(HAS_GLES)
-  CGLESTexture::NotifyContextReset();
-#endif
 
   m_eglUploadContext =
       eglCreateContext(m_eglDisplay, m_eglConfig, m_eglContext, contextAttribs.Get());
@@ -578,9 +572,6 @@ void CEGLContextUtils::DestroyContext()
     eglMakeCurrent(m_eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     eglDestroyContext(m_eglDisplay, m_eglContext);
     m_eglContext = EGL_NO_CONTEXT;
-#if defined(HAS_GLES)
-    CGLESTexture::NotifyContextReset();
-#endif
   }
 
   if (m_eglUploadContext)

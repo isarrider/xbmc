@@ -56,7 +56,6 @@ using GetQueryObjectui64v = void(GL_APIENTRYP)(GLuint, GLenum, GLuint64*);
 struct GpuTimer
 {
   bool checked = false;
-  EGLContext context = EGL_NO_CONTEXT;
   GenQueries genQueries = nullptr;
   DeleteQueries deleteQueries = nullptr;
   BeginQuery beginQuery = nullptr;
@@ -146,20 +145,6 @@ struct GpuTimer
 
   void Begin()
   {
-    const EGLContext currentContext = eglGetCurrentContext();
-    if (currentContext == EGL_NO_CONTEXT)
-      return;
-    if (currentContext != context)
-    {
-      // The EGL context changed (e.g. Android resume); old query handles belong to the dead
-      // context and must not be deleted or polled.
-      context = currentContext;
-      checked = false;
-      created = false;
-      running = false;
-      pending.fill(false);
-      current = 0;
-    }
     if (!Available())
       return;
     if (!created)
@@ -182,10 +167,8 @@ struct GpuTimer
   {
     if (!running)
       return;
-    running = false;
-    if (context == EGL_NO_CONTEXT || eglGetCurrentContext() != context)
-      return;
     endQuery(TIME_ELAPSED);
+    running = false;
     pending[current] = true;
     current = (current + 1) % queries.size();
   }
@@ -200,9 +183,8 @@ struct GpuTimer
     totalResults = 0;
     totalDisjoint = 0;
     totalSkipped = 0;
-    if (created && context != EGL_NO_CONTEXT && eglGetCurrentContext() == context)
+    if (created)
       deleteQueries(static_cast<GLsizei>(queries.size()), queries.data());
-    context = EGL_NO_CONTEXT;
     created = false;
     running = false;
     pending.fill(false);
