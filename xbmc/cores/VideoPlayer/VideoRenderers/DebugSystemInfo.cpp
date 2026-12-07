@@ -178,7 +178,9 @@ struct CDebugSystemInfo::Thermal
 #endif
 };
 
-CDebugSystemInfo::CDebugSystemInfo() = default;
+CDebugSystemInfo::CDebugSystemInfo(CDebugDrawThread& drawThread) : m_drawThread(drawThread)
+{
+}
 
 CDebugSystemInfo::~CDebugSystemInfo()
 {
@@ -509,12 +511,25 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
   const auto w = static_cast<unsigned int>(std::lround(width * scale));
   const auto h = static_cast<unsigned int>(std::lround(height * scale));
 
+  // A finished drawing goes to the texture that isn't shown, unless the size changed since
+  if (m_job.TakeDone() && m_drawWidth == m_width && m_drawHeight == m_height && m_textures[0])
+  {
+    m_front = (m_front + 1) % m_textures.size();
+    m_textures[m_front]->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8,
+                                reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
+    m_uploaded = true;
+    m_redrew = true;
+    m_drawTime = m_job.Time();
+    m_drawCpu = m_job.CpuTime();
+  }
+
+  // The textures and pixels are only replaced while no drawing runs
   bool created = false;
-  if (w != m_width || h != m_height || !m_textures[0])
+  if ((w != m_width || h != m_height || !m_textures[0]) && !m_job.Busy())
   {
     m_width = w;
     m_height = h;
-    m_pixels.assign(static_cast<size_t>(w) * h, 0);
+    m_uploaded = false;
     for (auto& texture : m_textures)
     {
       texture = CTexture::CreateTexture(w, h, XB_FMT_A8R8G8B8);
@@ -531,25 +546,21 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
   if (!m_textures[m_front])
     return {};
 
-  // A new sample is drawn one frame later, so that it doesn't add to the CPU graphic's redraw in
+  // A new sample is drawn one frame later, so that its upload doesn't add to the CPU graphic's in
   // the same frame. A new texture is drawn right away.
   if (m_changed && !created && !m_redrawDue)
   {
     m_redrawDue = true;
   }
-  else if (m_changed)
+  else if (m_changed && !m_job.Busy() && w == m_width && h == m_height)
   {
     m_redrawDue = false;
-    const auto drawStart = std::chrono::steady_clock::now();
-    const auto drawCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
-    Draw(scale);
-    m_drawTime = std::chrono::steady_clock::now() - drawStart;
-    m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
-    m_front = (m_front + 1) % m_textures.size();
-    m_textures[m_front]->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
-                                reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
+    m_drawHistory = m_history;
+    m_drawBudgetMs = m_budgetMs;
+    m_drawWidth = w;
+    m_drawHeight = h;
+    m_job.Start(m_drawThread, [this, scale] { Draw(scale); });
     m_changed = false;
-    m_redrew = true;
   }
 
   m_scale = scale;
@@ -559,7 +570,7 @@ CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, f
 void CDebugSystemInfo::RenderAt(const CPoint& position) const
 {
   const auto& texture = m_textures[m_front];
-  if (m_scale <= 0.0f || !texture)
+  if (m_scale <= 0.0f || !texture || !m_uploaded)
     return;
 
   const CRect rect(position.x, position.y, position.x + static_cast<float>(m_width),
@@ -573,6 +584,8 @@ void CDebugSystemInfo::RenderAt(const CPoint& position) const
 
 void CDebugSystemInfo::Reset()
 {
+  m_job.Wait();
+  m_job.TakeDone();
   KODI::DEBUG_FRAME_TIME::SetEnabled(false);
   m_lastSample = {};
   m_nextSample = {};
@@ -601,6 +614,7 @@ void CDebugSystemInfo::Reset()
   m_pixels = std::vector<uint32_t>();
   m_textures = {};
   m_front = 0;
+  m_uploaded = false;
   m_scale = 0.0f;
   m_width = 0;
   m_height = 0;
@@ -608,12 +622,12 @@ void CDebugSystemInfo::Reset()
 
 void CDebugSystemInfo::Draw(float scale)
 {
-  const int w = static_cast<int>(m_width);
-  const int h = static_cast<int>(m_height);
+  const int w = static_cast<int>(m_drawWidth);
+  const int h = static_cast<int>(m_drawHeight);
   const auto px = [scale](float value) { return static_cast<int>(std::lround(value * scale)); };
   const int font = std::max(1, px(FONT));
 
-  std::fill(m_pixels.begin(), m_pixels.end(), COLOR_BACKDROP);
+  m_pixels.assign(static_cast<size_t>(w) * h, COLOR_BACKDROP);
 
   // Most areas are filled over the same background, so the last blend can usually be reused
   uint32_t lastDst = 0;
@@ -691,7 +705,7 @@ void CDebugSystemInfo::Draw(float scale)
   fill(plotX, top, plotX + plotWidth, bottom, COLOR_TRACK);
 
   // The scale ends at twice the frame budget, so the budget is in the middle
-  const float rangeMs = 2 * m_budgetMs;
+  const float rangeMs = 2 * m_drawBudgetMs;
   const auto toY = [&](float ms, int rangeTop)
   {
     return bottom - static_cast<int>(
@@ -701,16 +715,17 @@ void CDebugSystemInfo::Draw(float scale)
   const auto sampleX = [&](size_t index)
   {
     return static_cast<int>(
-        std::lround(static_cast<float>(index + HISTORY_SAMPLES - m_history.size()) *
+        std::lround(static_cast<float>(index + HISTORY_SAMPLES - m_drawHistory.size()) *
                     (plotWidth - 1) / static_cast<float>(HISTORY_SAMPLES - 1)));
   };
   const auto at = [&](float position, float Sample::*value)
   {
-    const auto index = std::min(static_cast<size_t>(position), m_history.size() - 1);
+    const auto index = std::min(static_cast<size_t>(position), m_drawHistory.size() - 1);
     const float fraction = position - static_cast<float>(index);
-    const float from = m_history[index].*value;
-    return index + 1 < m_history.size() ? from + (m_history[index + 1].*value - from) * fraction
-                                        : from;
+    const float from = m_drawHistory[index].*value;
+    return index + 1 < m_drawHistory.size()
+               ? from + (m_drawHistory[index + 1].*value - from) * fraction
+               : from;
   };
   int prevY = -1;
   int prevGpuY = -1;
@@ -718,12 +733,12 @@ void CDebugSystemInfo::Draw(float scale)
   {
     const float position = static_cast<float>(x) * (HISTORY_SAMPLES - 1) /
                                static_cast<float>(std::max(plotWidth - 1, 1)) -
-                           static_cast<float>(HISTORY_SAMPLES - m_history.size());
+                           static_cast<float>(HISTORY_SAMPLES - m_drawHistory.size());
     if (position < 0.0f)
       continue;
     const float average = at(position, &Sample::averageMs);
     const int y = toY(average, top);
-    const uint32_t color = BudgetColor(average, m_budgetMs);
+    const uint32_t color = BudgetColor(average, m_drawBudgetMs);
     // The slowest frame of each second as a light band above the average
     fill(plotX + x, toY(at(position, &Sample::maxMs), top), plotX + x + 1, y, COLOR_MAX);
     fill(plotX + x, y, plotX + x + 1, bottom, (COLOR_LOW & 0x00FFFFFF) | 0x5A000000);
@@ -744,20 +759,20 @@ void CDebugSystemInfo::Draw(float scale)
       prevGpuY = -1;
   }
 
-  dashedLine(plotX, plotX + plotWidth, toY(m_budgetMs, top));
+  dashedLine(plotX, plotX + plotWidth, toY(m_drawBudgetMs, top));
   // The budget in ms above its line, at the left where the oldest samples are
-  const std::string budget = StringUtils::Format("{:.1f}", m_budgetMs);
-  text(plotX + font, toY(m_budgetMs, top) - textHeight - font, budget);
+  const std::string budget = StringUtils::Format("{:.1f}", m_drawBudgetMs);
+  text(plotX + font, toY(m_drawBudgetMs, top) - textHeight - font, budget);
 
   // A red dot where the slowest frame of a second missed the budget, i.e. a frame was dropped
   const int dot = std::max(2, px(3.0f));
-  for (size_t i = 0; i < m_history.size(); ++i)
+  for (size_t i = 0; i < m_drawHistory.size(); ++i)
   {
-    if (m_history[i].maxMs <= m_budgetMs)
+    if (m_drawHistory[i].maxMs <= m_drawBudgetMs)
       continue;
     // Kept inside the plot, also for frames beyond the top of the scale
     const int x = std::clamp(plotX + sampleX(i), plotX + dot, plotX + plotWidth - dot);
-    const int y = std::clamp(toY(m_history[i].maxMs, top), top + dot, bottom - dot);
+    const int y = std::clamp(toY(m_drawHistory[i].maxMs, top), top + dot, bottom - dot);
     fill(x - dot, y - dot, x + dot, y + dot, COLOR_HIGH);
   }
 
@@ -765,7 +780,7 @@ void CDebugSystemInfo::Draw(float scale)
   // the render thread
   const int x = plotX + plotWidth + padding;
   const int barTop = padding + textHeight + font;
-  const Sample& last = m_history.back();
+  const Sample& last = m_drawHistory.back();
   const float percent = last.gpuPercent >= 0.0f ? last.gpuPercent : last.busyPercent;
   const int currentTop =
       bottom -

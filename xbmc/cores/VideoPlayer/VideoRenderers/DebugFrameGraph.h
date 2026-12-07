@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "DebugDrawThread.h"
 #include "DebugInfo.h"
 #include "utils/Geometry.h"
 
@@ -33,21 +34,26 @@ class CTexture;
  * graph alternates between two textures, so the GPU can still read the previous
  * frame while the next one is uploaded, and the rectangles a texture missed are
  * replayed when it is used again.
+ *
+ * The columns are drawn on the draw thread. The render thread only uploads them once drawn, and
+ * keeps showing the last uploaded texture in between. New packets wait while a drawing runs.
  */
 class CDebugFrameGraph
 {
 public:
-  CDebugFrameGraph();
+  explicit CDebugFrameGraph(CDebugDrawThread& drawThread);
   ~CDebugFrameGraph();
 
+  //! The packets to draw next
   void SetFrames(const DEBUG_INFO_FRAMES& frames);
-  std::string GetLegend() const;
-  //! Returns whether parts of the graph were drawn again and uploaded. Without update, new packets
-  //! wait for a later call, unless the graph has to be drawn anew.
+  //! The Frame sizes line for the packets drawn last, so it follows the graph
+  std::string GetLegend() const { return m_legend; }
+  //! Returns whether parts of the graph were uploaded. Without update, new packets wait for a later
+  //! call, unless the graph has to be drawn anew.
   bool Render(const CRect& view, bool update = true);
-  //! The part of the last Render() spent drawing the pixels, the rest is mostly the upload
+  //! How long the draw thread took to draw what the last Render() uploaded
   std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
-  //! The time the thread actually ran while drawing, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
+  //! The time the draw thread actually ran for it, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
   std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
   //! How many texture rectangles the last Render() uploaded
   unsigned int UploadedRects() const { return m_uploadedRects; }
@@ -60,6 +66,9 @@ private:
   //! Number of graph textures uploaded to in turn, so the GPU can still read the previous
   //! frame while the next one is uploaded. 3 also works and gives the driver more slack.
   static constexpr size_t BUFFER_COUNT = 2;
+  //! Columns uploaded per frame at most. A change of scale redraws all columns, up to 3840 by over
+  //! 1000 rows, which would take one frame tens of milliseconds to upload on slow devices.
+  static constexpr int MAX_UPLOAD_COLUMNS = 480;
 
   struct Buffer
   {
@@ -87,17 +96,38 @@ private:
   //! Redraw columns x1 to x2, both included and x1 <= x2
   void Draw(
       int x1, int x2, double linearMax, double audioMax, const std::optional<Strongest>& strongest);
+  //! Show the uploaded texture at the bottom of view
+  void DrawFront(const CRect& view) const;
+  //! Runs on the draw thread
   void DrawChanged();
-  //! Upload to the next buffer what it missed and the current changes, and make it the front
-  unsigned int UploadChanged();
-  //! Upload the given column intervals to one buffer, false if it had to upload everything
-  bool UploadBuffer(Buffer& buffer, const std::vector<std::pair<int, int>>& intervals);
+  std::string BuildLegend() const;
+  //! Queue what the next buffer missed and the drawn changes for uploading to it
+  void QueueUpload();
+  //! Upload up to MAX_UPLOAD_COLUMNS of the queue, and show the buffer once it is complete
+  void UploadQueued();
   unsigned int AverageWindow() const;
   size_t VisibleCount() const;
   double LinearMax() const;
   //! Upper end of the audio scale in Mb/s, 0 if there is no audio to show
   double AudioScaleMax() const;
 
+  CDebugDrawThread& m_drawThread;
+  CDebugDrawJob m_job;
+
+  // Render thread: what SetFrames() got, applied when the next drawing starts
+  DEBUG_INFO_FRAMES m_pendingFrames;
+  uint64_t m_setSerial{0}; //!< of the frames SetFrames() got last
+  bool m_hasPending{false};
+  bool m_pendingLogScale{true};
+  bool m_pendingSweep{true};
+  int m_pendingAudioMode{0};
+  // Render thread: what the uploaded texture shows
+  std::string m_legend;
+  uint64_t m_shownCount{0};
+  bool m_shownSweep{true};
+
+  // Owned by the running drawing
+  std::string m_drawnLegend;
   DEBUG_INFO_FRAMES m_frames;
   bool m_logScale{true};
   bool m_sweep{true};
@@ -127,6 +157,10 @@ private:
   size_t m_front{0};
   //! Columns drawn since the last upload, as inclusive [first, last] pairs
   std::vector<std::pair<int, int>> m_dirty;
+  //! Columns still to upload to m_uploadTarget, which is shown once they are
+  std::vector<std::pair<int, int>> m_uploadQueue;
+  size_t m_uploadTarget{0};
+  bool m_uploading{false};
 
   //! Cached AudioScaleMax() and FindStrongest() so GetLegend() and DrawChanged() don't scan twice
   mutable uint64_t m_audioMaxSerial{0};

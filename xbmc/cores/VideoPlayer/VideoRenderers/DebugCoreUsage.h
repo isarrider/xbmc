@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "DebugDrawThread.h"
 #include "utils/Geometry.h"
 
 #include <array>
@@ -37,21 +38,21 @@ public:
     HISTORY, //!< usage of each core over the last minute
   };
 
-  CDebugCoreUsage();
+  explicit CDebugCoreUsage(CDebugDrawThread& drawThread);
   ~CDebugCoreUsage();
 
   //! Take a sample if the last one is a second old. Call while the overlay is shown.
   void Update();
   //! e.g. "#0 78%  #1 64%  (total 71%)", empty if not available
   std::string GetSummary() const;
-  //! Draw the graphic into its texture at size (1 = normal) if it changed, fitting it into view.
-  //! Returns its size on screen, empty if there is nothing to show.
+  //! Draw the graphic at size (1 = normal) on the draw thread if it changed, fitting it into view,
+  //! and upload it once drawn. Returns its size on screen, empty if there is nothing to show.
   CSize Prepare(const CRect& view, Graph graph, float size);
-  //! Whether the last Prepare() drew the graphic again and uploaded it
+  //! Whether the last Prepare() uploaded a newly drawn graphic
   bool Redrew() const { return m_redrew; }
-  //! The part of the last Prepare() spent drawing the pixels, the rest is mostly the upload
+  //! How long the draw thread took to draw what the last Prepare() uploaded
   std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
-  //! The time the thread actually ran while drawing, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
+  //! The time the draw thread actually ran for it, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
   std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
   //! Show the prepared graphic with its top left corner at position
   void RenderAt(const CPoint& position) const;
@@ -61,7 +62,16 @@ public:
   void Reset();
 
 private:
+  //! Runs on the draw thread, from the m_draw* copies into m_pixels
   void Draw(Graph graph, float scale);
+
+  CDebugDrawThread& m_drawThread;
+  CDebugDrawJob m_job;
+  // Owned by the running job, set before it starts
+  std::vector<std::vector<float>> m_drawHistory;
+  int m_drawTotal{0};
+  unsigned int m_drawWidth{0};
+  unsigned int m_drawHeight{0};
 
   std::chrono::steady_clock::time_point m_lastSample;
   std::chrono::steady_clock::time_point m_nextSample;
@@ -80,4 +90,5 @@ private:
   std::vector<uint32_t> m_pixels;
   std::array<std::unique_ptr<CTexture>, 2> m_textures;
   size_t m_front{0};
+  bool m_uploaded{false}; //!< the front texture holds a drawn graphic
 };
