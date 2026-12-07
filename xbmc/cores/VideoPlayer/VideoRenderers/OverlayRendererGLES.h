@@ -45,6 +45,7 @@ class COverlayGlyphGLES : public COverlay
 {
 public:
   COverlayGlyphGLES(ASS_Image* images, float width, float height);
+  COverlayGlyphGLES(std::vector<SQuads>&& pages, float width, float height);
 
   ~COverlayGlyphGLES() override;
 
@@ -58,6 +59,8 @@ public:
   };
 
 private:
+  void Init(std::vector<SQuads>& pages, float width, float height);
+
   struct Page
   {
     GLuint texture = 0;

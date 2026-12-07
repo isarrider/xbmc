@@ -10,9 +10,11 @@
 
 #include "DebugFrameTime.h"
 #include "DebugProbe.h"
+#include "OverlayRendererUtil.h"
 #include "ServiceBroker.h"
 #include "cores/VideoPlayer/DVDCodecs/Overlay/DVDOverlayLibass.h"
 #include "cores/VideoPlayer/Interface/TimingConstants.h"
+#include "rendering/RenderSystem.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 #include "settings/SubtitlesSettings.h"
@@ -42,16 +44,22 @@ namespace
 constexpr float GRAPHICS_MARGIN = 8.0f;
 } // namespace
 
-//! A copy of what libass laid out, which stays valid after libass lays out the next text
+//! What libass laid out, prepared so it stays valid after libass lays out the next text
 struct CDebugRenderer::TextImages
 {
+#if defined(HAS_GLES)
+  //! Packed into textures with their quads, so the render thread only uploads them
+  std::vector<OVERLAY::SQuads> pages;
+  bool Empty() const { return pages.empty(); }
+#else
   std::vector<ASS_Image> images; //!< linked through next, once complete
   std::vector<unsigned char> bitmapPool;
+  bool Empty() const { return images.empty(); }
+  ASS_Image* First() { return images.empty() ? nullptr : images.data(); }
+#endif
   KODI::SUBTITLES::STYLE::renderOpts opts{};
   bool changed{false}; //!< whether libass reported a change since the last layout handed over
   std::chrono::nanoseconds time{0};
-
-  ASS_Image* First() { return images.empty() ? nullptr : images.data(); }
 };
 
 class CDebugRenderer::CTextLayout : private CThread
@@ -66,13 +74,13 @@ public:
                std::shared_ptr<CDVDSubtitlesLibass> libass,
                double pts,
                const KODI::SUBTITLES::STYLE::renderOpts& opts,
-               std::shared_ptr<KODI::SUBTITLES::STYLE::style> style)
+               std::shared_ptr<KODI::SUBTITLES::STYLE::style> style,
+               int maxTextureSize)
   {
     {
       std::unique_lock lock(m_section);
-      m_request = Job{std::move(adapter), std::move(lines), std::move(libass),
-                      pts,                opts,             std::move(style),
-                      m_generation};
+      m_request = Job{std::move(adapter), std::move(lines), std::move(libass), pts, opts,
+                      std::move(style),   maxTextureSize,   m_generation};
     }
     if (!IsRunning())
       Create();
@@ -104,6 +112,7 @@ private:
     double pts;
     KODI::SUBTITLES::STYLE::renderOpts opts;
     std::shared_ptr<KODI::SUBTITLES::STYLE::style> style;
+    int maxTextureSize;
     unsigned int generation;
   };
 
@@ -134,9 +143,13 @@ private:
           job->adapter->AddSubtitle(line, 0., 5000000.);
       }
       int changes = 0;
-      // Only this thread lays out the debug text, so the images stay valid until it copied them
+      // Only this thread lays out the debug text, so the images stay valid until they are prepared
       ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
       auto result = std::make_unique<TextImages>();
+#if defined(HAS_GLES)
+      if (!OVERLAY::convert_quad_pages(images, result->pages, job->maxTextureSize))
+        result->pages.clear();
+#else
       size_t imageCount = 0;
       size_t totalBytes = 0;
       for (const ASS_Image* image = images; image; image = image->next)
@@ -165,6 +178,7 @@ private:
       }
       for (size_t i = 0; i < result->images.size(); ++i)
         result->images[i].next = i + 1 < result->images.size() ? &result->images[i + 1] : nullptr;
+#endif
       result->opts = job->opts;
       result->changed = changes > 0;
       result->time = std::chrono::steady_clock::now() - start;
@@ -559,7 +573,8 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     if (m_textChanged || rOpts != m_textOpts)
     {
       m_layout->Request(m_adapter, m_pendingLines, ovAss.GetLibassHandler(), e.pts, rOpts,
-                        m_debugOverlayStyle);
+                        m_debugOverlayStyle,
+                        static_cast<int>(CServiceBroker::GetRenderSystem()->GetMaxTextureSize()));
       m_textOpts = rOpts;
       m_textChanged = false;
     }
@@ -579,10 +594,14 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     else if (m_ready)
     {
       m_textWaited = 0;
-      if (m_ready->images.empty())
+      if (m_ready->Empty())
         m_text.reset();
       else if (m_ready->changed || !m_text)
+#if defined(HAS_GLES)
+        m_text = COverlay::Create(std::move(m_ready->pages), rOpts.frameWidth, rOpts.frameHeight);
+#else
         m_text = COverlay::Create(m_ready->First(), rOpts.frameWidth, rOpts.frameHeight);
+#endif
       m_layoutTime = m_ready->time;
       m_ready.reset();
     }
