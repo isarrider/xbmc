@@ -19,6 +19,11 @@ struct DEBUG_INFO_PLAYER
   std::string player;
   std::string vsync;
   std::string contentGeometry; //!< served rect, source and live gate state; empty without video
+  // For the debug recorder
+  int64_t cacheBytes{0}; //!< read ahead of the current position
+  double cacheLevel{0.0}; //!< 0 to 1
+  double cacheTime{0.0}; //!< seconds of playback in the cache
+  uint32_t readRate{0}; //!< average read rate in bytes per second, 0 if not known
 };
 
 struct DEBUG_INFO_VIDEO

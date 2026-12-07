@@ -13,6 +13,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <vector>
 
 #if defined(TARGET_POSIX)
 #include <time.h>
@@ -34,6 +35,15 @@ namespace
 {
 std::atomic<bool> g_enabled{false};
 bool g_inFrame = false;
+// Recording, independent of g_enabled
+bool g_recording = false;
+bool g_inRecord = false;
+FrameRecord g_record;
+std::chrono::nanoseconds g_recordCpuStart{0};
+std::chrono::steady_clock::time_point g_lastBegin;
+std::vector<FrameRecord> g_recorded;
+// Frames that are not taken are dropped beyond this, about ten seconds at 60 Hz
+constexpr size_t MAX_RECORDED = 600;
 std::chrono::steady_clock::time_point g_frameStart;
 Stats g_stats;
 std::atomic<float> g_budgetMs{0.0f};
@@ -210,12 +220,67 @@ void KODI::DEBUG_FRAME_TIME::SetEnabled(bool enabled)
 #endif
 }
 
+void KODI::DEBUG_FRAME_TIME::SetRecording(bool recording)
+{
+  g_recording = recording;
+  g_inRecord = false;
+  g_lastBegin = {};
+  if (!recording)
+    g_recorded = std::vector<FrameRecord>();
+}
+
+FrameRecord* KODI::DEBUG_FRAME_TIME::Recording()
+{
+  return g_inRecord ? &g_record : nullptr;
+}
+
+void KODI::DEBUG_FRAME_TIME::MarkGui()
+{
+  if (g_inRecord)
+    g_record.gui = std::chrono::steady_clock::now() - g_record.begin;
+}
+
+void KODI::DEBUG_FRAME_TIME::MarkLayer()
+{
+  if (g_inRecord)
+    g_record.layer = std::chrono::steady_clock::now() - g_record.begin - g_record.gui;
+}
+
+void KODI::DEBUG_FRAME_TIME::AfterFlip()
+{
+  if (!g_inRecord)
+    return;
+  g_inRecord = false;
+  g_record.swap = std::chrono::steady_clock::now() - g_record.begin - g_record.work;
+  g_record.cpu = ThreadCpuTime() - g_recordCpuStart;
+  if (g_recorded.size() >= MAX_RECORDED)
+    g_recorded.erase(g_recorded.begin());
+  g_recorded.push_back(g_record);
+}
+
+std::vector<FrameRecord> KODI::DEBUG_FRAME_TIME::TakeRecorded()
+{
+  std::vector<FrameRecord> recorded;
+  recorded.swap(g_recorded);
+  return recorded;
+}
+
 void KODI::DEBUG_FRAME_TIME::BeginFrame()
 {
 #if defined(TARGET_ANDROID)
   if (g_freeGpu.exchange(false, std::memory_order_acquire))
     g_gpu.Free();
 #endif
+  if (g_recording)
+  {
+    g_record = {};
+    g_record.begin = std::chrono::steady_clock::now();
+    if (g_lastBegin != std::chrono::steady_clock::time_point{})
+      g_record.interval = g_record.begin - g_lastBegin;
+    g_lastBegin = g_record.begin;
+    g_recordCpuStart = ThreadCpuTime();
+    g_inRecord = true;
+  }
   if (!g_enabled.load(std::memory_order_relaxed))
     return;
 
@@ -228,6 +293,8 @@ void KODI::DEBUG_FRAME_TIME::BeginFrame()
 
 void KODI::DEBUG_FRAME_TIME::EndFrame()
 {
+  if (g_inRecord)
+    g_record.work = std::chrono::steady_clock::now() - g_record.begin;
   if (!g_inFrame)
     return;
   g_inFrame = false;

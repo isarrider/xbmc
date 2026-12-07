@@ -63,6 +63,7 @@ struct SPlayerState
     cache_level = 0.0;
     cache_offset = 0.0;
     cache_time = 0.0;
+    cache_rate = 0;
     waitingForAudio = false;
     waitingForAudioRemaining = 0.0;
     lastSeek = 0;
@@ -105,6 +106,7 @@ struct SPlayerState
   double cache_level; // current cache level
   double cache_offset; // percentage of file ahead of current position
   double cache_time; // estimated playback time of current cached bytes
+  uint32_t cache_rate; // average read rate in bytes per second, 0 if not known
 
   bool waitingForAudio; // held for an audio format change to settle downstream
   double waitingForAudioRemaining; // fraction of that hold still to run
@@ -443,6 +445,7 @@ protected:
   void VideoParamsChange() override;
   void GetDebugInfo(DEBUG_INFO_PLAYER& info) override;
   void GetDebugFrames(DEBUG_INFO_FRAMES& frames) override;
+  std::string GetDebugMediaPath() override;
   void UpdateClockSync(bool enabled) override;
   void UpdateRenderInfo(CRenderInfo &info) override;
   void UpdateRenderBuffers(int queued, int discard, int free) override;

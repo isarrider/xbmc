@@ -972,6 +972,7 @@ void CApplication::Render()
 
   if (compositing)
     CServiceBroker::GetWinSystem()->EndGuiComposite();
+  KODI::DEBUG_FRAME_TIME::MarkGui();
 
   // render video layer
   CServiceBroker::GetGUI()->GetWindowManager().RenderEx();
@@ -989,6 +990,7 @@ void CApplication::Render()
       captureService->FrameComplete();
   }
 
+  KODI::DEBUG_FRAME_TIME::MarkLayer();
   KODI::DEBUG_FRAME_TIME::EndFrame();
   CServiceBroker::GetRenderSystem()->EndRender();
 
@@ -1006,6 +1008,7 @@ void CApplication::Render()
 
   CServiceBroker::GetWinSystem()->GetGfxContext().Flip(hasRendered,
                                                        appPlayer->IsRenderingVideoLayer());
+  KODI::DEBUG_FRAME_TIME::AfterFlip();
 
   CTimeUtils::UpdateFrameTime(hasRendered);
 }

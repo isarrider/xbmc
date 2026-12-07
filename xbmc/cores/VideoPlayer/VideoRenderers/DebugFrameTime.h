@@ -15,6 +15,7 @@
  * All functions must be called from the render thread.
  */
 #include <chrono>
+#include <vector>
 
 namespace KODI::DEBUG_FRAME_TIME
 {
@@ -27,8 +28,63 @@ struct Stats
   float gpuMs{-1.0f}; //!< GPU time per frame, negative if not available
 };
 
+/*!
+ * \brief One rendered frame, split into its phases, for the debug recorder.
+ *
+ * The phases are measured here. The render manager and the debug overlay add their own parts
+ * while the frame is rendered, through Recording().
+ */
+struct FrameRecord
+{
+  std::chrono::steady_clock::time_point begin; //!< when the render system began the frame
+  std::chrono::nanoseconds interval{0}; //!< since the previous recorded frame began
+  //! Begin to the end of the GUI pass, which in fullscreen video includes the video and overlay
+  std::chrono::nanoseconds gui{0};
+  //! The video layer rendered outside the GUI pass and the video capture taps
+  std::chrono::nanoseconds layer{0};
+  std::chrono::nanoseconds work{0}; //!< begin to EndFrame(), as timed for the Frames line
+  //! EndFrame() to after the flip: ending the render and presenting, waiting for vsync and GPU
+  std::chrono::nanoseconds swap{0};
+  //! The render thread's CPU time from begin to after the flip
+  std::chrono::nanoseconds cpu{0};
+
+  // Set by the render manager
+  std::chrono::nanoseconds video{0}; //!< presenting the video picture
+  std::chrono::nanoseconds overlay{0}; //!< the whole debug overlay, gathering included
+  std::chrono::nanoseconds gather{0}; //!< gathering the debug info, 0 if not this frame
+  bool newPicture{false}; //!< a new video picture was picked for this frame
+  double pts{0.0}; //!< of the picture shown, in seconds
+  double lateMs{0.0}; //!< how late the picture was when it was picked
+  int skipped{0}; //!< pictures the render manager skipped so far
+  int lateFrames{0};
+  int queued{0}; //!< pictures waiting to be shown
+  int missedVblanks{0};
+  double clockSpeed{0.0}; //!< in percent
+
+  // Set by the debug overlay
+  std::chrono::nanoseconds graph{0};
+  unsigned int graphRects{0};
+  size_t graphBytes{0};
+  std::chrono::nanoseconds cpuGraphic{0};
+  std::chrono::nanoseconds framesGraphic{0};
+  //! libass time of the text put on screen in this frame, negative if none
+  std::chrono::nanoseconds layout{-1};
+};
+
 //! Measure from the next frame on, or stop and free the GPU queries
 void SetEnabled(bool enabled);
+//! Record every frame's phases from the next frame on, or stop
+void SetRecording(bool recording);
+//! The frame being rendered, if frames are recorded, else nullptr
+FrameRecord* Recording();
+//! Call after the GUI pass
+void MarkGui();
+//! Call after the video layer and the capture taps
+void MarkLayer();
+//! Call after the frame was presented
+void AfterFlip();
+//! The frames recorded since the last call, oldest first
+std::vector<FrameRecord> TakeRecorded();
 //! Count the frames that take longer than this, e.g. a refresh interval
 void SetBudget(float ms);
 //! Call right after the render system began the frame

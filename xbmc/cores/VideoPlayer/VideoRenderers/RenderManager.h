@@ -9,6 +9,7 @@
 #pragma once
 
 #include "DVDClock.h"
+#include "DebugRecorder.h"
 #include "DebugRenderer.h"
 #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h"
 #include "cores/VideoPlayer/VideoRenderers/BaseRenderer.h"
@@ -57,6 +58,8 @@ protected:
   //! \brief Fill the player's rows of \p info.
   virtual void GetDebugInfo(DEBUG_INFO_PLAYER& info) = 0;
   virtual void GetDebugFrames(DEBUG_INFO_FRAMES& frames) = 0;
+  //! The file being played, for the debug recorder
+  virtual std::string GetDebugMediaPath() = 0;
   virtual void UpdateClockSync(bool enabled) = 0;
   virtual void UpdateRenderInfo(CRenderInfo &info) = 0;
   virtual void UpdateRenderBuffers(int queued, int discard, int free) = 0;
@@ -258,6 +261,15 @@ protected:
   CDVDClock &m_dvdClock;
   IRenderMsg *m_playerPort;
   DEBUG_INFO_FRAMES m_debugFrames;
+
+  //! Start, pause or note setting changes in the recording, as the setting says
+  void UpdateRecording();
+  void AddRecordedSecond(const DEBUG_INFO_PLAYER& info);
+  CDebugRecorder m_debugRecorder;
+  XbmcThreads::EndTime<> m_recordSecondTimer;
+  std::string m_recordSettings; //!< the settings as last recorded
+  bool m_recordNewPicture{false}; //!< a new picture was picked since the last recorded frame
+  double m_recordLateMs{0.0}; //!< how late the last picked picture was
 
   struct CClockSync
   {

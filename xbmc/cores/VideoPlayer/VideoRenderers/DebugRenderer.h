@@ -10,6 +10,7 @@
 
 #include "DebugCoreUsage.h"
 #include "DebugFrameGraph.h"
+#include "DebugFrameTime.h"
 #include "DebugInfo.h"
 #include "DebugSystemInfo.h"
 #include "DebugThreadUsage.h"
@@ -45,6 +46,14 @@ public:
                                 m_graphBytes);
   }
   void Flush();
+  //! Sample everything for the recording, also what isn't shown
+  void SetRecording(bool recording) { m_recording = recording; }
+  //! Once a second while recording: the system, frame and thread values as "name=value"
+  const std::vector<std::string>& GetRecordValues() const { return m_recordValues; }
+  //! Add the overlay's parts of the last Render() to the recorded frame
+  void FillRecord(KODI::DEBUG_FRAME_TIME::FrameRecord& record) const;
+  //! Text without libass override tags such as colours
+  static std::string StripAss(const std::string& text);
 
 protected:
   //! Lays out the text with libass on a thread of its own, as that can take longer than a frame
@@ -113,7 +122,11 @@ protected:
   std::chrono::nanoseconds m_framesDrawCpu{0};
   unsigned int m_graphRects{0}; //!< uploaded by the frame size graph in the last Render()
   size_t m_graphBytes{0}; //!< bytes uploaded by the frame size graph in the last Render()
+  //! libass time of the text put on screen in the last Render(), if new text was
+  std::optional<std::chrono::nanoseconds> m_lastLayout;
   bool m_showFrameGraph{false};
+  bool m_recording{false};
+  std::vector<std::string> m_recordValues;
 
 private:
   //! Where the CPU and frame time graphics go, stacked in the configured corner

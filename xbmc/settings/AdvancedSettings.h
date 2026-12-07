@@ -227,6 +227,8 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
     bool m_videoDebugGraphFrameTypes;
     int m_videoDebugGraphHeight; //!< percent of the video height
     int m_videoDebugGraphAudio; //!< 0 off, 1 overlay, 2 band
+    //! Record every frame to a file while the player debug overlay is shown
+    bool m_videoDebugRecord;
     float m_gamesPacingMarginMs;
     float m_minTempo;
     float m_maxTempo;
