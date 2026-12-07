@@ -756,6 +756,22 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
 
           m_playerPort->GetDebugInfo(info);
 
+          // The Video Debug Info's lines, if they are shown with the player's
+          constexpr unsigned int RENDERER_LINE = 12;
+          if (CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDebugLines &
+              (1u << RENDERER_LINE))
+          {
+            const DEBUG_INFO_VIDEO video = m_pRenderer->GetDebugInfo(m_presentsource);
+            const DEBUG_INFO_RENDER render = CServiceBroker::GetWinSystem()->GetDebugInfo();
+            for (const std::string& line :
+                 {video.videoSource, video.metaPrim, video.metaLight, video.shader, video.render,
+                  render.renderFlags, render.videoOutput})
+            {
+              if (!line.empty())
+                info.renderer += (info.renderer.empty() ? "" : "\n") + line;
+            }
+          }
+
           double refreshrate, clockspeed;
           int missedvblanks;
           info.vsync = StringUtils::Format("VSyncOff: {:.1f} latency: {:.3f}  ",

@@ -2827,7 +2827,7 @@
       <group id="1" label="39702">
         <setting id="playerdebug.lines" type="list[integer]" label="39710" help="39711">
           <level>3</level>
-          <default>0,1,2,3,4,5,6,7,8,9</default>
+          <default>0,1,2,3,4,5,6,7,8,9,10,11</default>
           <constraints>
             <options>
               <option label="39712">0</option>
@@ -2837,9 +2837,12 @@
               <option label="39716">4</option>
               <option label="39717">5</option>
               <option label="39718">6</option>
+              <option label="39707">10</option>
+              <option label="39708">11</option>
               <option label="39719">7</option>
               <option label="39720">8</option>
               <option label="39721">9</option>
+              <option label="39709">12</option>
             </options>
             <delimiter>,</delimiter>
           </constraints>

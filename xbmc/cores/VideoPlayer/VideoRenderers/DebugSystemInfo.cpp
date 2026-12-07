@@ -466,30 +466,38 @@ std::string CDebugSystemInfo::GetOverlaySummary() const
   if (m_overlayMs < 0.0f)
     return {};
 
-  // The slowest frames of the text and of each graphic, the part of a graphic's frame spent
-  // drawing, the rest is mostly the upload, and how much of that the thread actually ran. For the
-  // frame size graph also how many rectangles and bytes it uploaded, two wide ones after a change
-  // of scale. Much less running than time passed means the thread waited, e.g. paused for other
-  // threads. The text is laid out on a thread of its own, its slowest layout is not part of the
-  // frames.
-  std::string graphUpload = StringUtils::Format("{} rects", m_graphMaxRectsShown);
+  // What the overlay costs the render thread: the average and slowest frame, the slowest frames of
+  // the text and of each graphic, the part of the text's the thread actually ran, and the
+  // rectangles and bytes of the frame size graph's slowest upload.
+  std::string graphUpload;
   if (m_graphMaxBytesShown >= 1024 * 1024)
-    graphUpload += StringUtils::Format(", {:.1f} MB",
-                                       static_cast<double>(m_graphMaxBytesShown) / (1024.0 * 1024.0));
+    graphUpload = StringUtils::Format("{:.1f} MB", static_cast<double>(m_graphMaxBytesShown) /
+                                                       (1024.0 * 1024.0));
   else if (m_graphMaxBytesShown >= 1024)
-    graphUpload +=
-        StringUtils::Format(", {:.0f} kB", static_cast<double>(m_graphMaxBytesShown) / 1024.0);
+    graphUpload =
+        StringUtils::Format("{:.0f} kB", static_cast<double>(m_graphMaxBytesShown) / 1024.0);
   else
-    graphUpload += StringUtils::Format(", {} B", m_graphMaxBytesShown);
+    graphUpload = StringUtils::Format("{} B", m_graphMaxBytesShown);
 
+  return StringUtils::Format("{:.1f} ms, max {:.1f} · text {:.1f} (cpu {:.1f}) · graphics {:.1f}, "
+                             "max {:.1f}: graph {:.1f} ({}×{}), cpu {:.1f}, frames {:.1f}",
+                             m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_textMaxCpuMs, m_graphicsMs,
+                             m_graphicsMaxMs, m_graphicMaxMs[0], m_graphMaxRectsShown, graphUpload,
+                             m_graphicMaxMs[1], m_graphicMaxMs[2]);
+}
+
+std::string CDebugSystemInfo::GetBackgroundSummary() const
+{
+  if (m_overlayMs < 0.0f)
+    return {};
+
+  // What the overlay's own threads did for the slowest frames above, which costs no frames: the
+  // slowest libass layout on DebugText, and drawing each graphic on DebugDraw, as wall time / the
+  // time the thread actually ran.
   return StringUtils::Format(
-      "{:.1f} ms, max {:.1f} (text max {:.1f} (ran {:.1f}, layout {:.1f}), graphics {:.1f}, max "
-      "{:.1f}: graph {:.1f} (draw {:.1f}, ran {:.1f}, {}), cpu {:.1f} (draw {:.1f}, ran "
-      "{:.1f}), frames {:.1f} (draw {:.1f}, ran {:.1f}))",
-      m_overlayMs, m_overlayMaxMs, m_textMaxMs, m_textMaxCpuMs, m_layoutMaxMs, m_graphicsMs,
-      m_graphicsMaxMs, m_graphicMaxMs[0], m_graphicMaxDrawMs[0], m_graphicMaxDrawCpuMs[0],
-      graphUpload, m_graphicMaxMs[1], m_graphicMaxDrawMs[1], m_graphicMaxDrawCpuMs[1],
-      m_graphicMaxMs[2], m_graphicMaxDrawMs[2], m_graphicMaxDrawCpuMs[2]);
+      "libass {:.1f} · drawing graph {:.1f}/{:.1f}, cpu {:.1f}/{:.1f}, frames {:.1f}/{:.1f} ms",
+      m_layoutMaxMs, m_graphicMaxDrawMs[0], m_graphicMaxDrawCpuMs[0], m_graphicMaxDrawMs[1],
+      m_graphicMaxDrawCpuMs[1], m_graphicMaxDrawMs[2], m_graphicMaxDrawCpuMs[2]);
 }
 
 CSize CDebugSystemInfo::Prepare(const CRect& view, float size, float maxScale, float maxHeight)

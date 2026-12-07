@@ -264,21 +264,29 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   if (m_showFrameGraph)
     m_frameGraph.SetFrames(frames);
 
-  // Every line in the order of the playerdebug.lines options. A line that is switched off or has
-  // nothing to show stays empty and is left out, except the player's own lines, which are always
-  // shown.
+  // Every line in the order shown, with its value in the playerdebug.lines options. A line that is
+  // switched off or has nothing to show stays empty and is left out, except the player's own
+  // lines, which are always shown.
   struct Line
   {
     std::string_view name;
+    unsigned int option;
     std::string text;
     bool always;
   };
-  std::vector<Line> lines = {
-      {"audio", info.audio, true},   {"video", info.video, true},
-      {"player", info.player, true}, {"framesizes", {}, false},
-      {"cores", {}, false},          {"system", {}, false},
-      {"frames", {}, false},         {"threads", {}, false},
-      {"vsync", info.vsync, true},   {"geometry", info.contentGeometry, false}};
+  std::vector<Line> lines = {{"audio", 0, info.audio, true},
+                             {"video", 1, info.video, true},
+                             {"player", 2, info.player, true},
+                             {"framesizes", 3, {}, false},
+                             {"cores", 4, {}, false},
+                             {"system", 5, {}, false},
+                             {"frames", 6, {}, false},
+                             {"overlay", 10, {}, false},
+                             {"background", 11, {}, false},
+                             {"threads", 7, {}, false},
+                             {"vsync", 8, info.vsync, true},
+                             {"geometry", 9, info.contentGeometry, false},
+                             {"renderer", 12, info.renderer, false}};
   const auto set = [&lines](std::string_view name, std::string text)
   { std::ranges::find(lines, name, &Line::name)->text = std::move(text); };
 
@@ -300,7 +308,10 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
 
   m_systemGraph = advancedSettings->m_videoDebugSystemGraph;
   const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || m_recording;
-  if (advancedSettings->m_videoDebugSystem || timeFrames)
+  // The Overlay and Background lines are summed up once a second there too
+  constexpr unsigned int OVERLAY_LINES = (1u << 10) | (1u << 11);
+  if (advancedSettings->m_videoDebugSystem || timeFrames ||
+      (advancedSettings->m_videoDebugLines & OVERLAY_LINES))
     m_systemInfo.Update(timeFrames);
   if (advancedSettings->m_videoDebugSystem)
   {
@@ -310,13 +321,14 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   }
   if (advancedSettings->m_videoDebugFrames)
   {
-    // The overlay's own time gets a line of its own below, which is shown with the Frames line
     const std::string frameInfo = m_systemInfo.GetFrameSummary();
-    const std::string overlayInfo = m_systemInfo.GetOverlaySummary();
     if (!frameInfo.empty())
-      set("frames",
-          "Frames: " + frameInfo + (overlayInfo.empty() ? "" : "\nOverlay: " + overlayInfo));
+      set("frames", "Frames: " + frameInfo);
   }
+  if (const std::string overlayInfo = m_systemInfo.GetOverlaySummary(); !overlayInfo.empty())
+    set("overlay", "Overlay: " + overlayInfo);
+  if (const std::string background = m_systemInfo.GetBackgroundSummary(); !background.empty())
+    set("background", "Background: " + background);
 
   if (advancedSettings->m_videoDebugThreads)
   {
@@ -328,19 +340,21 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
 
   if (m_recording)
   {
-    m_recordValues = {
-        "cores=" + m_coreUsage.GetSummary(), "system=" + m_systemInfo.GetSystemSummary(),
-        "frames=" + m_systemInfo.GetFrameSummary(), "overlay=" + m_systemInfo.GetOverlaySummary(),
-        "threads=" + m_threadUsage.GetSummary(10)};
+    m_recordValues = {"cores=" + m_coreUsage.GetSummary(),
+                      "system=" + m_systemInfo.GetSystemSummary(),
+                      "frames=" + m_systemInfo.GetFrameSummary(),
+                      "overlay=" + m_systemInfo.GetOverlaySummary(),
+                      "background=" + m_systemInfo.GetBackgroundSummary(),
+                      "threads=" + m_threadUsage.GetSummary(10)};
     for (std::string& value : m_recordValues)
       value = StripAss(value);
   }
 
   std::vector<Line*> shown;
-  for (size_t i = 0; i < lines.size(); ++i)
+  for (Line& line : lines)
   {
-    if (advancedSettings->m_videoDebugLines & (1u << i))
-      shown.push_back(&lines[i]);
+    if (advancedSettings->m_videoDebugLines & (1u << line.option))
+      shown.push_back(&line);
   }
   // Libass stacks bottom aligned lines upwards, so add them last to first to keep the order. A
   // line can hold several, separated by newlines.

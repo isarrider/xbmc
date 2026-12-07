@@ -25823,6 +25823,21 @@ msgid "Recording"
 msgstr ""
 
 #: system/settings/settings.xml
+msgctxt "#39707"
+msgid "Overlay"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39708"
+msgid "Background"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39709"
+msgid "Renderer"
+msgstr ""
+
+#: system/settings/settings.xml
 msgctxt "#39772"
 msgid "Record to file"
 msgstr ""
