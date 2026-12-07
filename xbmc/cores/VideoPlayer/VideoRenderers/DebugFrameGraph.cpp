@@ -280,24 +280,29 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   if (view.IsEmpty())
     return false;
 
-  // Upload a finished drawing. It is done uploading before the next drawing below may start
-  bool uploaded = false;
+  // Upload a finished drawing, a large one over several frames. The next drawing waits until it
+  // is uploaded, as it draws into the same pixels.
   if (m_job.TakeDone())
   {
-    m_legend = m_drawnLegend;
-    m_shownCount = m_drawnCount;
-    m_shownSweep = m_sweep;
     m_drawTime = m_job.Time();
     m_drawCpu = m_job.CpuTime();
     if (!m_dirty.empty() && m_buffers[0].texture)
     {
-      m_uploadedRects = UploadChanged();
-      uploaded = m_uploadedRects > 0;
+      QueueUpload();
+    }
+    else
+    {
+      m_legend = m_drawnLegend;
+      m_shownCount = m_drawnCount;
+      m_shownSweep = m_sweep;
     }
     m_dirty.clear();
   }
+  if (m_uploading)
+    UploadQueued();
+  const bool uploaded = m_uploadedRects > 0;
 
-  if (m_job.Busy())
+  if (m_job.Busy() || m_uploading)
   {
     DrawFront(view);
     return uploaded;
@@ -412,50 +417,49 @@ void CDebugFrameGraph::DrawFront(const CRect& view) const
   }
 }
 
-unsigned int CDebugFrameGraph::UploadChanged()
+void CDebugFrameGraph::QueueUpload()
 {
+  // A buffer that was never uploaded is filled whole and shown right away
+  size_t target = m_front;
   if (m_buffers[m_front].initialized)
-    m_front = (m_front + 1) % BUFFER_COUNT;
+    target = (m_front + 1) % BUFFER_COUNT;
   for (size_t i = 0; i < BUFFER_COUNT; ++i)
   {
-    if (i != m_front && m_buffers[i].initialized)
+    if (i != target && m_buffers[i].initialized)
       m_buffers[i].missed.insert(m_buffers[i].missed.end(), m_dirty.begin(), m_dirty.end());
   }
 
-  Buffer& buffer = m_buffers[m_front];
-  if (!buffer.texture)
-  {
-    m_dirty.clear();
-    return 0;
-  }
-
-  std::vector<std::pair<int, int>> intervals = buffer.missed;
-  intervals.insert(intervals.end(), m_dirty.begin(), m_dirty.end());
-  MergeIntervals(intervals);
+  Buffer& buffer = m_buffers[target];
+  m_uploadQueue = buffer.missed;
+  m_uploadQueue.insert(m_uploadQueue.end(), m_dirty.begin(), m_dirty.end());
+  MergeIntervals(m_uploadQueue);
   buffer.missed.clear();
   m_dirty.clear();
+  m_uploadTarget = target;
+  m_uploading = true;
 
-  if (!UploadBuffer(buffer, intervals))
-    return 1;
-  return static_cast<unsigned int>(intervals.size());
-}
-
-bool CDebugFrameGraph::UploadBuffer(Buffer& buffer,
-                                    const std::vector<std::pair<int, int>>& intervals)
-{
-  const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
   if (!buffer.initialized)
   {
+    const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
     buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
     buffer.initialized = true;
     m_uploadedBytes += TextureBytes(*buffer.texture);
-    return false;
+    m_uploadedRects = 1;
+    m_uploadQueue.clear();
   }
+}
 
-  for (const auto& [first, last] : intervals)
+void CDebugFrameGraph::UploadQueued()
+{
+  Buffer& buffer = m_buffers[m_uploadTarget];
+  const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
+  int budget = MAX_UPLOAD_COLUMNS;
+  while (!m_uploadQueue.empty() && budget > 0)
   {
+    auto& [first, last] = m_uploadQueue.front();
+    const int end = std::min(last, first + budget - 1);
     const unsigned int x = static_cast<unsigned int>(first);
-    const unsigned int width = static_cast<unsigned int>(last - first + 1);
+    const unsigned int width = static_cast<unsigned int>(end - first + 1);
     const bool partial =
         buffer.texture->UploadRect(x, 0, width, m_height, m_width * 4, pixels + x * 4);
     if (!m_loggedUploadMode)
@@ -470,11 +474,28 @@ bool CDebugFrameGraph::UploadBuffer(Buffer& buffer,
     {
       buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
       m_uploadedBytes += TextureBytes(*buffer.texture);
-      return false;
+      ++m_uploadedRects;
+      m_uploadQueue.clear();
+      break;
     }
     m_uploadedBytes += static_cast<size_t>(width) * m_height * 4;
+    ++m_uploadedRects;
+    budget -= static_cast<int>(width);
+    if (end == last)
+      m_uploadQueue.erase(m_uploadQueue.begin());
+    else
+      first = end + 1;
   }
-  return true;
+
+  // The buffer is complete, show it
+  if (m_uploadQueue.empty())
+  {
+    m_front = m_uploadTarget;
+    m_uploading = false;
+    m_legend = m_drawnLegend;
+    m_shownCount = m_drawnCount;
+    m_shownSweep = m_sweep;
+  }
 }
 
 void CDebugFrameGraph::Reset()
@@ -487,6 +508,8 @@ void CDebugFrameGraph::Reset()
   m_legend.clear();
   m_drawnLegend.clear();
   m_shownCount = 0;
+  m_uploadQueue.clear();
+  m_uploading = false;
   m_frames = DEBUG_INFO_FRAMES{};
   // Assigning {} would keep the capacity
   m_pixels = std::vector<uint32_t>();

@@ -66,6 +66,9 @@ private:
   //! Number of graph textures uploaded to in turn, so the GPU can still read the previous
   //! frame while the next one is uploaded. 3 also works and gives the driver more slack.
   static constexpr size_t BUFFER_COUNT = 2;
+  //! Columns uploaded per frame at most. A change of scale redraws all columns, up to 3840 by over
+  //! 1000 rows, which would take one frame tens of milliseconds to upload on slow devices.
+  static constexpr int MAX_UPLOAD_COLUMNS = 480;
 
   struct Buffer
   {
@@ -98,10 +101,10 @@ private:
   //! Runs on the draw thread
   void DrawChanged();
   std::string BuildLegend() const;
-  //! Upload to the next buffer what it missed and the current changes, and make it the front
-  unsigned int UploadChanged();
-  //! Upload the given column intervals to one buffer, false if it had to upload everything
-  bool UploadBuffer(Buffer& buffer, const std::vector<std::pair<int, int>>& intervals);
+  //! Queue what the next buffer missed and the drawn changes for uploading to it
+  void QueueUpload();
+  //! Upload up to MAX_UPLOAD_COLUMNS of the queue, and show the buffer once it is complete
+  void UploadQueued();
   unsigned int AverageWindow() const;
   size_t VisibleCount() const;
   double LinearMax() const;
@@ -154,6 +157,10 @@ private:
   size_t m_front{0};
   //! Columns drawn since the last upload, as inclusive [first, last] pairs
   std::vector<std::pair<int, int>> m_dirty;
+  //! Columns still to upload to m_uploadTarget, which is shown once they are
+  std::vector<std::pair<int, int>> m_uploadQueue;
+  size_t m_uploadTarget{0};
+  bool m_uploading{false};
 
   //! Cached AudioScaleMax() and FindStrongest() so GetLegend() and DrawChanged() don't scan twice
   mutable uint64_t m_audioMaxSerial{0};
