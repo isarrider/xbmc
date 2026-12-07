@@ -8,8 +8,11 @@
 
 #include "DebugRecorder.h"
 
+#include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/File.h"
+#include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
 #include "utils/URIUtils.h"
 #include "utils/log.h"
@@ -266,6 +269,9 @@ bool CDebugRecorder::Open(const Batch& batch)
     file->Write(header.data(), header.size());
     m_file = std::move(file);
     CLog::Log(LOGINFO, "CDebugRecorder: recording to {}", CURL::GetRedacted(path));
+    // Shown below the Record to file setting. CSettings may be set from any thread.
+    CServiceBroker::GetSettingsComponent()->GetSettings()->SetString("playerdebug.lastrecording",
+                                                                     CURL::GetRedacted(path));
     return true;
   }
   return false;
