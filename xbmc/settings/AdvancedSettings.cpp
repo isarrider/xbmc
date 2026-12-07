@@ -213,6 +213,8 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugGraphHeight = settings.GetInt("playerdebug.framesizeheight");
   m_videoDebugGraphFrameTypes = settings.GetBool("playerdebug.framesizetypes");
   m_videoDebugGraphAudio = settings.GetInt("playerdebug.framesizeaudio");
+
+  m_videoDebugRecord = settings.GetBool("playerdebug.record");
 }
 
 void CAdvancedSettings::OnSettingsUnloaded()
@@ -290,7 +292,8 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
                                       "playerdebug.framesizemode",
                                       "playerdebug.framesizeheight",
                                       "playerdebug.framesizetypes",
-                                      "playerdebug.framesizeaudio"});
+                                      "playerdebug.framesizeaudio",
+                                      "playerdebug.record"});
 }
 
 void CAdvancedSettings::Uninitialize(CSettingsManager& settingsMgr)
@@ -364,6 +367,7 @@ void CAdvancedSettings::Initialize()
   m_videoDebugGraphFrameTypes = false;
   m_videoDebugGraphHeight = 35;
   m_videoDebugGraphAudio = 0;
+  m_videoDebugRecord = false;
   m_gamesPacingMarginMs = 2.5f;
   m_minTempo = 0.8f;
   m_maxTempo = 1.55f;

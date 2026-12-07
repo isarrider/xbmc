@@ -6293,11 +6293,15 @@ void CVideoPlayer::UpdatePlayState(double timeout)
   if (m_pInputStream && m_pInputStream->GetCacheStatus(&status))
   {
     state.cache_bytes = status.forward;
+    state.cache_rate = status.currate;
     if(state.timeMax)
       state.cache_bytes += m_pInputStream->GetLength() * (int64_t)(queueTime / state.timeMax);
   }
   else
+  {
     state.cache_bytes = 0;
+    state.cache_rate = 0;
+  }
 
   state.timestamp = m_clock.GetAbsoluteClock();
 
@@ -6517,6 +6521,13 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
   info.audio = m_VideoPlayerAudio->GetPlayerInfo();
   info.video = m_VideoPlayerVideo->GetPlayerInfo();
   GetGeneralInfo(info.player);
+  {
+    std::unique_lock lock(m_StateSection);
+    info.cacheBytes = m_State.cache_bytes;
+    info.cacheLevel = m_State.cache_level;
+    info.cacheTime = m_State.cache_time;
+    info.readRate = m_State.cache_rate;
+  }
 
   if (!m_HasVideo)
     return;
@@ -6536,6 +6547,11 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
 void CVideoPlayer::GetDebugFrames(DEBUG_INFO_FRAMES& frames)
 {
   m_processInfo->GetVideoFrameSizes(frames);
+}
+
+std::string CVideoPlayer::GetDebugMediaPath()
+{
+  return m_item.GetDynPath();
 }
 
 void CVideoPlayer::UpdateClockSync(bool enabled)

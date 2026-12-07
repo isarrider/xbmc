@@ -272,8 +272,10 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
     set("framesizes", m_frameGraph.GetLegend());
 
   const auto& advancedSettings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
+  // While recording, everything is sampled for the recording, also what isn't shown
   m_coreGraph = static_cast<CDebugCoreUsage::Graph>(advancedSettings->m_videoDebugThreadsGraph);
-  if (advancedSettings->m_videoDebugThreadsCores || m_coreGraph != CDebugCoreUsage::Graph::OFF)
+  if (advancedSettings->m_videoDebugThreadsCores || m_coreGraph != CDebugCoreUsage::Graph::OFF ||
+      m_recording)
     m_coreUsage.Update();
   if (advancedSettings->m_videoDebugThreadsCores)
   {
@@ -283,7 +285,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   }
 
   m_systemGraph = advancedSettings->m_videoDebugSystemGraph;
-  const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph;
+  const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || m_recording;
   if (advancedSettings->m_videoDebugSystem || timeFrames)
     m_systemInfo.Update(timeFrames);
   if (advancedSettings->m_videoDebugSystem)
@@ -308,6 +310,16 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
         m_threadUsage.GetSummary(advancedSettings->m_videoDebugThreadsCount);
     if (!threadUsage.empty())
       set("threads", "Threads: " + threadUsage);
+  }
+
+  if (m_recording)
+  {
+    m_recordValues = {
+        "cores=" + m_coreUsage.GetSummary(), "system=" + m_systemInfo.GetSystemSummary(),
+        "frames=" + m_systemInfo.GetFrameSummary(), "overlay=" + m_systemInfo.GetOverlaySummary(),
+        "threads=" + m_threadUsage.GetSummary(10)};
+    for (std::string& value : m_recordValues)
+      value = StripAss(value);
   }
 
   std::vector<Line*> shown;
@@ -361,6 +373,34 @@ void CDebugRenderer::SetLines(std::vector<std::string> lines)
 
   m_lines = std::move(lines);
   m_overlayRenderer.SetLines(m_adapter, m_lines);
+}
+
+void CDebugRenderer::FillRecord(KODI::DEBUG_FRAME_TIME::FrameRecord& record) const
+{
+  record.graph = m_graphTime;
+  record.graphRects = m_graphRects;
+  record.graphBytes = m_graphBytes;
+  record.cpuGraphic = m_cpuTime;
+  record.framesGraphic = m_framesTime;
+  if (m_lastLayout)
+    record.layout = *m_lastLayout;
+}
+
+std::string CDebugRenderer::StripAss(const std::string& text)
+{
+  std::string plain;
+  plain.reserve(text.size());
+  bool inTag = false;
+  for (const char c : text)
+  {
+    if (c == '{')
+      inTag = true;
+    else if (c == '}')
+      inTag = false;
+    else if (!inTag)
+      plain += c;
+  }
+  return plain;
 }
 
 CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view)
@@ -464,8 +504,9 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
 
   m_overlayRenderer.SetVideoRect(src, dst, view);
   m_overlayRenderer.Render(0);
-  if (const auto layoutTime = m_overlayRenderer.TakeLayoutTime())
-    m_systemInfo.AddTextLayoutTime(*layoutTime);
+  m_lastLayout = m_overlayRenderer.TakeLayoutTime();
+  if (m_lastLayout)
+    m_systemInfo.AddTextLayoutTime(*m_lastLayout);
 
   // Sustain the dirty-driven Render skip while the debug OSD is enabled.
   // Unlike video subtitles (which call AddOverlay per video frame and so
