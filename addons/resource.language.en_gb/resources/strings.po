@@ -25499,17 +25499,17 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#39702"
-msgid "Display"
+msgid "Layout"
 msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#39703"
-msgid "CPU"
+msgid "CPU & threads"
 msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#39704"
-msgid "System and frames"
+msgid "Frames & GPU"
 msgstr ""
 
 #: system/settings/settings.xml
@@ -25524,7 +25524,7 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#39711"
-msgid "Which lines the Player Debug Info shows. A line whose feature is switched off below stays hidden."
+msgid "Which lines the Player Debug Info shows. Frame sizes needs the frame size graph below. Overlay is the overlay's own time on the render thread, Background the time of its own threads, Renderer the lines of the Video Debug Info."
 msgstr ""
 
 #: system/settings/settings.xml
@@ -25648,16 +25648,6 @@ msgid "Corner of the CPU and frame time graphics. In the text's corner they move
 msgstr ""
 
 #: system/settings/settings.xml
-msgctxt "#39736"
-msgid "Threads line"
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39737"
-msgid "Show the threads that use the most CPU time."
-msgstr ""
-
-#: system/settings/settings.xml
 msgctxt "#39738"
 msgid "Number of threads"
 msgstr ""
@@ -25665,16 +25655,6 @@ msgstr ""
 #: system/settings/settings.xml
 msgctxt "#39739"
 msgid "How many threads the Threads line lists."
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39740"
-msgid "Cores line"
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39741"
-msgid "Show the usage of each CPU core."
 msgstr ""
 
 #: system/settings/settings.xml
@@ -25695,26 +25675,6 @@ msgstr ""
 #: system/settings/settings.xml
 msgctxt "#39746"
 msgid "History"
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39747"
-msgid "System line"
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39748"
-msgid "Show the CPU clocks, memory and, from Android 11, the thermal state."
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39749"
-msgid "Frames line"
-msgstr ""
-
-#: system/settings/settings.xml
-msgctxt "#39750"
-msgid "Show the time Kodi needs per frame against the refresh budget and, where the device can measure it, the GPU time."
 msgstr ""
 
 #: system/settings/settings.xml
@@ -25846,6 +25806,58 @@ msgstr ""
 #: system/settings/settings.xml
 msgctxt "#39773"
 msgid "While the player debug info is shown, record every frame and once a second the system state to a CSV file next to the video, or in Kodi's temp folder where that can't be written. Written once a minute, when the info is closed and when playback stops."
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39774"
+msgid "Show"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39775"
+msgid "Preset"
+msgstr ""
+
+#. Description of setting with label #39775 "Preset"
+#: system/settings/settings.xml
+msgctxt "#39776"
+msgid "Sets the lines and graphics for a purpose. Changing one of them afterwards switches to Custom. The layout, the graph's look and the recording stay as they are."
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39777"
+msgid "Custom"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39778"
+msgid "Basic"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39779"
+msgid "Performance"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39780"
+msgid "Bitrate"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39781"
+msgid "Everything"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39782"
+msgid "Last recording"
+msgstr ""
+
+#. Description of setting with label #39782 "Last recording"
+#: system/settings/settings.xml
+msgctxt "#39783"
+msgid "Where the last recording was written."
 msgstr ""
 
 #. List formatting: pattern used to join a list of exactly two items, e.g. "A and B"
