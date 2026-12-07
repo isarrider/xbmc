@@ -125,34 +125,34 @@ size_t TextureBytes(const CTexture& texture)
 }
 } // namespace
 
-CDebugFrameGraph::CDebugFrameGraph() = default;
+CDebugFrameGraph::CDebugFrameGraph(CDebugDrawThread& drawThread) : m_drawThread(drawThread)
+{
+}
 
-CDebugFrameGraph::~CDebugFrameGraph() = default;
+CDebugFrameGraph::~CDebugFrameGraph()
+{
+  m_job.Wait();
+}
 
 void CDebugFrameGraph::SetFrames(const DEBUG_INFO_FRAMES& frames)
 {
   const auto settings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
-  if (settings->m_videoDebugGraphLogScale != m_logScale ||
-      settings->m_videoDebugGraphSweep != m_sweep)
-  {
-    m_logScale = settings->m_videoDebugGraphLogScale;
-    m_sweep = settings->m_videoDebugGraphSweep;
-    m_redrawAll = true;
-  }
   m_heightPercent = settings->m_videoDebugGraphHeight;
-  if (settings->m_videoDebugGraphAudio != m_audioMode)
+  if (settings->m_videoDebugGraphLogScale != m_pendingLogScale ||
+      settings->m_videoDebugGraphSweep != m_pendingSweep ||
+      settings->m_videoDebugGraphAudio != m_pendingAudioMode)
   {
-    m_audioMode = settings->m_videoDebugGraphAudio;
-    m_redrawAll = true;
+    m_pendingLogScale = settings->m_videoDebugGraphLogScale;
+    m_pendingSweep = settings->m_videoDebugGraphSweep;
+    m_pendingAudioMode = settings->m_videoDebugGraphAudio;
+    m_hasPending = true;
   }
 
-  if (frames.serial == m_frames.serial)
+  if (frames.serial == m_setSerial)
     return;
-
-  // A new stream starts counting again
-  if (frames.count < m_frames.count)
-    m_redrawAll = true;
-  m_frames = frames;
+  m_setSerial = frames.serial;
+  m_pendingFrames = frames;
+  m_hasPending = true;
 }
 
 unsigned int CDebugFrameGraph::AverageWindow() const
@@ -200,7 +200,7 @@ double CDebugFrameGraph::AudioScaleMax() const
   return result;
 }
 
-std::string CDebugFrameGraph::GetLegend() const
+std::string CDebugFrameGraph::BuildLegend() const
 {
   const auto& frames = m_frames.frames;
   if (frames.empty())
@@ -277,8 +277,49 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   m_drawCpu = {};
   m_uploadedRects = 0;
   m_uploadedBytes = 0;
-  if (m_frames.frames.empty() || view.IsEmpty())
+  if (view.IsEmpty())
     return false;
+
+  // Upload a finished drawing. It is done uploading before the next drawing below may start
+  bool uploaded = false;
+  if (m_job.TakeDone())
+  {
+    m_legend = m_drawnLegend;
+    m_shownCount = m_drawnCount;
+    m_shownSweep = m_sweep;
+    m_drawTime = m_job.Time();
+    m_drawCpu = m_job.CpuTime();
+    if (!m_dirty.empty() && m_buffers[0].texture)
+    {
+      m_uploadedRects = UploadChanged();
+      uploaded = m_uploadedRects > 0;
+    }
+    m_dirty.clear();
+  }
+
+  if (m_job.Busy())
+  {
+    DrawFront(view);
+    return uploaded;
+  }
+
+  if (m_hasPending)
+  {
+    if (m_pendingLogScale != m_logScale || m_pendingSweep != m_sweep ||
+        m_pendingAudioMode != m_audioMode)
+    {
+      m_logScale = m_pendingLogScale;
+      m_sweep = m_pendingSweep;
+      m_audioMode = m_pendingAudioMode;
+      m_redrawAll = true;
+    }
+    // A new stream starts counting again
+    if (m_pendingFrames.count < m_frames.count)
+      m_redrawAll = true;
+  }
+  const DEBUG_INFO_FRAMES& next = m_hasPending ? m_pendingFrames : m_frames;
+  if (next.frames.empty())
+    return uploaded;
 
   const unsigned int maxWidth =
       std::max(CServiceBroker::GetRenderSystem()->GetMaxTextureSize(), 1u);
@@ -311,23 +352,33 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     m_redrawAll = true;
   }
 
-  if (update || m_redrawAll)
+  if ((update && m_hasPending) || m_redrawAll)
   {
-    const auto drawStart = std::chrono::steady_clock::now();
-    const auto drawCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
-    m_dirty.clear();
-    DrawChanged();
-    m_drawTime = std::chrono::steady_clock::now() - drawStart;
-    m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
+    if (m_hasPending)
+    {
+      m_frames = std::move(m_pendingFrames);
+      m_pendingFrames = DEBUG_INFO_FRAMES{};
+      m_hasPending = false;
+    }
+    m_job.Start(m_drawThread,
+                [this]
+                {
+                  m_dirty.clear();
+                  DrawChanged();
+                  m_drawnLegend = BuildLegend();
+                });
   }
 
-  bool uploaded = false;
-  if (!m_dirty.empty())
-  {
-    m_uploadedRects = UploadChanged();
-    uploaded = m_uploadedRects > 0;
-  }
+  DrawFront(view);
+  return uploaded;
+}
 
+void CDebugFrameGraph::DrawFront(const CRect& view) const
+{
+  if (!m_buffers[m_front].texture || !m_buffers[m_front].initialized)
+    return;
+
+  const unsigned int height = m_height;
   const CTexture& texture = *m_buffers[m_front].texture;
   const unsigned int imageWidth = texture.GetWidth();
   const float bottom = view.y2;
@@ -338,7 +389,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
 
   // In scroll mode the newest drawn column is at the right edge
   const unsigned int shift =
-      m_sweep ? 0 : static_cast<unsigned int>((m_width - m_drawnCount % m_width) % m_width);
+      m_shownSweep ? 0 : static_cast<unsigned int>((m_width - m_shownCount % m_width) % m_width);
   if (shift == 0)
   {
     const CRect rect(view.x1, top, view.x1 + static_cast<float>(imageWidth), bottom);
@@ -359,7 +410,6 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     CGUITexture::DrawQuad(rightRect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &rightCoords,
                           -1.0f);
   }
-  return uploaded;
 }
 
 unsigned int CDebugFrameGraph::UploadChanged()
@@ -429,6 +479,14 @@ bool CDebugFrameGraph::UploadBuffer(Buffer& buffer,
 
 void CDebugFrameGraph::Reset()
 {
+  m_job.Wait();
+  m_job.TakeDone();
+  m_pendingFrames = DEBUG_INFO_FRAMES{};
+  m_setSerial = 0;
+  m_hasPending = false;
+  m_legend.clear();
+  m_drawnLegend.clear();
+  m_shownCount = 0;
   m_frames = DEBUG_INFO_FRAMES{};
   // Assigning {} would keep the capacity
   m_pixels = std::vector<uint32_t>();

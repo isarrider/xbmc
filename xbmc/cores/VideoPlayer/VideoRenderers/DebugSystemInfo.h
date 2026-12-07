@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include "DebugDrawThread.h"
 #include "utils/Geometry.h"
 
 #include <array>
@@ -30,7 +31,7 @@ class CTexture;
 class CDebugSystemInfo
 {
 public:
-  CDebugSystemInfo();
+  explicit CDebugSystemInfo(CDebugDrawThread& drawThread);
   ~CDebugSystemInfo();
 
   //! Take a sample if the last one is a second old. Call while the overlay is shown.
@@ -57,15 +58,15 @@ public:
   std::string GetFrameSummary() const;
   //! The overlay's own time per frame, i.e. what it adds to the frame times, empty if not known yet
   std::string GetOverlaySummary() const;
-  //! Draw the frame time history into its texture at size (1 = normal) if it changed, at most at
-  //! maxScale (0 for no limit) to line up with the CPU graphic, and at most maxHeight high.
-  //! Returns its size on screen, empty if there is nothing to show.
+  //! Draw the frame time history at size (1 = normal) on the draw thread if it changed, at most at
+  //! maxScale (0 for no limit) to line up with the CPU graphic, and at most maxHeight high, and
+  //! upload it once drawn. Returns its size on screen, empty if there is nothing to show.
   CSize Prepare(const CRect& view, float size, float maxScale, float maxHeight);
-  //! Whether the last Prepare() drew the graphic again and uploaded it
+  //! Whether the last Prepare() uploaded a newly drawn graphic
   bool Redrew() const { return m_redrew; }
-  //! The part of the last Prepare() spent drawing the pixels, the rest is mostly the upload
+  //! How long the draw thread took to draw what the last Prepare() uploaded
   std::chrono::nanoseconds DrawTime() const { return m_drawTime; }
-  //! The time the thread actually ran while drawing, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
+  //! The time the draw thread actually ran for it, see KODI::DEBUG_FRAME_TIME::ThreadCpuTime()
   std::chrono::nanoseconds DrawCpuTime() const { return m_drawCpu; }
   //! Show the prepared graphic with its top left corner at position
   void RenderAt(const CPoint& position) const;
@@ -86,7 +87,16 @@ private:
   };
 
   void ReadClusters();
+  //! Runs on the draw thread, from the m_draw* copies into m_pixels
   void Draw(float scale);
+
+  CDebugDrawThread& m_drawThread;
+  CDebugDrawJob m_job;
+  // Owned by the running job, set before it starts
+  std::vector<Sample> m_drawHistory;
+  float m_drawBudgetMs{0.0f};
+  unsigned int m_drawWidth{0};
+  unsigned int m_drawHeight{0};
 
   std::chrono::steady_clock::time_point m_lastSample;
   std::chrono::steady_clock::time_point m_nextSample;
@@ -145,4 +155,5 @@ private:
   std::vector<uint32_t> m_pixels;
   std::array<std::unique_ptr<CTexture>, 2> m_textures;
   size_t m_front{0};
+  bool m_uploaded{false}; //!< the front texture holds a drawn graphic
 };

@@ -106,9 +106,14 @@ uint32_t UsageColor(float percent)
 }
 } // namespace
 
-CDebugCoreUsage::CDebugCoreUsage() = default;
+CDebugCoreUsage::CDebugCoreUsage(CDebugDrawThread& drawThread) : m_drawThread(drawThread)
+{
+}
 
-CDebugCoreUsage::~CDebugCoreUsage() = default;
+CDebugCoreUsage::~CDebugCoreUsage()
+{
+  m_job.Wait();
+}
 
 void CDebugCoreUsage::Update()
 {
@@ -180,11 +185,24 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
   const auto w = static_cast<unsigned int>(std::lround(width * scale));
   const auto h = static_cast<unsigned int>(std::lround(height * scale));
 
-  if (w != m_width || h != m_height || !m_textures[0])
+  // A finished drawing goes to the texture that isn't shown, unless the size changed since
+  if (m_job.TakeDone() && m_drawWidth == m_width && m_drawHeight == m_height && m_textures[0])
+  {
+    m_front = (m_front + 1) % m_textures.size();
+    m_textures[m_front]->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8,
+                                reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
+    m_uploaded = true;
+    m_redrew = true;
+    m_drawTime = m_job.Time();
+    m_drawCpu = m_job.CpuTime();
+  }
+
+  // The textures and pixels are only replaced while no drawing runs
+  if ((w != m_width || h != m_height || !m_textures[0]) && !m_job.Busy())
   {
     m_width = w;
     m_height = h;
-    m_pixels.assign(static_cast<size_t>(w) * h, 0);
+    m_uploaded = false;
     for (auto& texture : m_textures)
     {
       texture = CTexture::CreateTexture(w, h, XB_FMT_A8R8G8B8);
@@ -200,19 +218,15 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
   if (!m_textures[m_front])
     return {};
 
-  if (m_changed || graph != m_drawnGraph)
+  if ((m_changed || graph != m_drawnGraph) && !m_job.Busy() && w == m_width && h == m_height)
   {
-    const auto drawStart = std::chrono::steady_clock::now();
-    const auto drawCpuStart = KODI::DEBUG_FRAME_TIME::ThreadCpuTime();
-    Draw(graph, scale);
-    m_drawTime = std::chrono::steady_clock::now() - drawStart;
-    m_drawCpu = KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - drawCpuStart;
-    m_front = (m_front + 1) % m_textures.size();
-    m_textures[m_front]->Update(w, h, w * 4, XB_FMT_A8R8G8B8,
-                                reinterpret_cast<const unsigned char*>(m_pixels.data()), false);
+    m_drawHistory = m_history;
+    m_drawTotal = m_total;
+    m_drawWidth = w;
+    m_drawHeight = h;
+    m_job.Start(m_drawThread, [this, graph, scale] { Draw(graph, scale); });
     m_changed = false;
     m_drawnGraph = graph;
-    m_redrew = true;
   }
 
   m_scale = scale;
@@ -222,7 +236,7 @@ CSize CDebugCoreUsage::Prepare(const CRect& view, Graph graph, float size)
 void CDebugCoreUsage::RenderAt(const CPoint& position) const
 {
   const auto& texture = m_textures[m_front];
-  if (m_scale <= 0.0f || !texture)
+  if (m_scale <= 0.0f || !texture || !m_uploaded)
     return;
 
   const CRect rect(position.x, position.y, position.x + static_cast<float>(m_width),
@@ -236,11 +250,14 @@ void CDebugCoreUsage::RenderAt(const CPoint& position) const
 
 void CDebugCoreUsage::Reset()
 {
+  m_job.Wait();
+  m_job.TakeDone();
   m_lastSample = {};
   m_history = {};
   m_pixels = std::vector<uint32_t>();
   m_textures = {};
   m_front = 0;
+  m_uploaded = false;
   m_scale = 0.0f;
   m_width = 0;
   m_height = 0;
@@ -248,12 +265,12 @@ void CDebugCoreUsage::Reset()
 
 void CDebugCoreUsage::Draw(Graph graph, float scale)
 {
-  const int w = static_cast<int>(m_width);
-  const int h = static_cast<int>(m_height);
+  const int w = static_cast<int>(m_drawWidth);
+  const int h = static_cast<int>(m_drawHeight);
   const auto px = [scale](float value) { return static_cast<int>(std::lround(value * scale)); };
   const int font = std::max(1, px(FONT));
 
-  std::fill(m_pixels.begin(), m_pixels.end(), COLOR_BACKDROP);
+  m_pixels.assign(static_cast<size_t>(w) * h, COLOR_BACKDROP);
 
   // Most areas are filled over the same background, so the last blend can usually be reused
   uint32_t lastDst = 0;
@@ -323,16 +340,16 @@ void CDebugCoreUsage::Draw(Graph graph, float scale)
 
   const int padding = px(PADDING);
   const int textHeight = GLYPH_HEIGHT * font;
-  const float total = std::clamp(static_cast<float>(m_total), 0.0f, 100.0f);
+  const float total = std::clamp(static_cast<float>(m_drawTotal), 0.0f, 100.0f);
   const std::string totalValue = StringUtils::Format("{}%", static_cast<int>(total));
 
   if (graph == Graph::BARS)
   {
     const int barTop = padding + textHeight + px(6.0f);
     const int barBottom = barTop + px(BAR_HEIGHT);
-    for (size_t core = 0; core < m_history.size(); ++core)
+    for (size_t core = 0; core < m_drawHistory.size(); ++core)
     {
-      const float usage = std::clamp(m_history[core].back(), 0.0f, 100.0f);
+      const float usage = std::clamp(m_drawHistory[core].back(), 0.0f, 100.0f);
       // Rounded from the absolute position, so the error does not add up over many cores
       const float barLeft = PADDING + static_cast<float>(core) * (BAR_WIDTH + BAR_GAP);
       const int x = px(barLeft);
@@ -350,7 +367,7 @@ void CDebugCoreUsage::Draw(Graph graph, float scale)
 
     // The average of all cores across their bars, and the total in a bar of its own
     const float coresRight =
-        PADDING + static_cast<float>(m_history.size()) * (BAR_WIDTH + BAR_GAP) - BAR_GAP;
+        PADDING + static_cast<float>(m_drawHistory.size()) * (BAR_WIDTH + BAR_GAP) - BAR_GAP;
     const int totalTop =
         barBottom - static_cast<int>(std::lround((barBottom - barTop) * total / 100));
     dashedLine(padding - px(4.0f), px(coresRight + 4.0f), totalTop);
@@ -372,9 +389,9 @@ void CDebugCoreUsage::Draw(Graph graph, float scale)
   const int plotX = padding + px(LABEL_WIDTH) + padding;
   const int totalWidth = px(TOTAL_WIDTH);
   const int plotWidth = w - plotX - padding - totalWidth - padding;
-  for (size_t core = 0; core < m_history.size(); ++core)
+  for (size_t core = 0; core < m_drawHistory.size(); ++core)
   {
-    const auto& samples = m_history[core];
+    const auto& samples = m_drawHistory[core];
     const uint32_t color = CORE_COLORS[core % CORE_COLORS.size()];
     const float rowTop = PADDING + static_cast<float>(core) * (ROW_HEIGHT + ROW_GAP);
     const int top = px(rowTop);
