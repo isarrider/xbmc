@@ -56,8 +56,11 @@ public:
   std::string GetSystemSummary() const;
   //! e.g. "3.2 ms, max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
   std::string GetFrameSummary() const;
-  //! The overlay's own time per frame, i.e. what it adds to the frame times, empty if not known yet
+  //! The overlay's own time per frame on the render thread, i.e. what it adds to the frame times,
+  //! empty if not known yet
   std::string GetOverlaySummary() const;
+  //! The overlay's own threads: laying out the text and drawing the graphics, empty if not known
+  std::string GetBackgroundSummary() const;
   //! Draw the frame time history at size (1 = normal) on the draw thread if it changed, at most at
   //! maxScale (0 for no limit) to line up with the CPU graphic, and at most maxHeight high, and
   //! upload it once drawn. Returns its size on screen, empty if there is nothing to show.
