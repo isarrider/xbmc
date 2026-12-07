@@ -281,7 +281,27 @@ std::shared_ptr<COverlay> COverlay::Create(ASS_Image* images, float width, float
   return std::make_shared<COverlayGlyphGLES>(images, width, height);
 }
 
+std::shared_ptr<COverlay> COverlay::Create(std::vector<SQuads>&& pages, float width, float height)
+{
+  return std::make_shared<COverlayGlyphGLES>(std::move(pages), width, height);
+}
+
 COverlayGlyphGLES::COverlayGlyphGLES(ASS_Image* images, float width, float height)
+{
+  GLint maxTextureSize = 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
+  std::vector<SQuads> pages;
+  if (!convert_quad_pages(images, pages, maxTextureSize))
+    pages.clear();
+  Init(pages, width, height);
+}
+
+COverlayGlyphGLES::COverlayGlyphGLES(std::vector<SQuads>&& pages, float width, float height)
+{
+  Init(pages, width, height);
+}
+
+void COverlayGlyphGLES::Init(std::vector<SQuads>& pages, float width, float height)
 {
   m_width = 1.0;
   m_height = 1.0;
@@ -289,12 +309,6 @@ COverlayGlyphGLES::COverlayGlyphGLES(ASS_Image* images, float width, float heigh
   m_pos = POSITION_RELATIVE;
   m_x = 0.0f;
   m_y = 0.0f;
-
-  GLint maxTextureSize = 0;
-  glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
-  std::vector<SQuads> pages;
-  if (!convert_quad_pages(images, pages, maxTextureSize))
-    return;
 
   m_pages = std::vector<Page>(pages.size());
   for (size_t i = 0; i < pages.size(); ++i)
