@@ -265,6 +265,8 @@ protected:
   //! Start, pause or note setting changes in the recording, as the setting says
   void UpdateRecording();
   void AddRecordedSecond(const DEBUG_INFO_PLAYER& info);
+  //! e.g. "gui=fullscreenvideo dialog=seekbar", the active window and topmost dialogs
+  static std::string RecordedWindows();
   CDebugRecorder m_debugRecorder;
   XbmcThreads::EndTime<> m_recordSecondTimer;
   std::string m_recordSettings; //!< the settings as last recorded
