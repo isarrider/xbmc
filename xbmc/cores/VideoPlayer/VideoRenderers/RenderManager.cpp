@@ -18,6 +18,9 @@
 #include "application/Application.h"
 #include "cores/DataCacheCore.h"
 #include "cores/VideoPlayer/Interface/TimingConstants.h"
+#include "guilib/GUIComponent.h"
+#include "guilib/GUIWindowManager.h"
+#include "input/WindowTranslator.h"
 #include "messaging/ApplicationMessenger.h"
 #include "rendering/capture/CaptureBlit.h"
 #include "rendering/capture/CaptureMetadata.h"
@@ -1049,6 +1052,23 @@ void CRenderManager::UpdateRecording()
   }
 }
 
+std::string CRenderManager::RecordedWindows()
+{
+  // What the GUI shows besides the video, which costs render time of its own
+  auto* gui = CServiceBroker::GetGUI();
+  if (!gui)
+    return "gui=";
+  const CGUIWindowManager& windows = gui->GetWindowManager();
+  const int dialog = windows.GetTopmostDialog();
+  const int modal = windows.GetTopmostModalDialog();
+  std::string text = "gui=" + CWindowTranslator::TranslateWindow(windows.GetActiveWindow());
+  if (dialog != WINDOW_INVALID)
+    text += " dialog=" + CWindowTranslator::TranslateWindow(dialog);
+  if (modal != WINDOW_INVALID && modal != dialog)
+    text += " modal=" + CWindowTranslator::TranslateWindow(modal);
+  return text;
+}
+
 void CRenderManager::AddRecordedSecond(const DEBUG_INFO_PLAYER& info)
 {
   auto& gfx = CServiceBroker::GetWinSystem()->GetGfxContext();
@@ -1061,6 +1081,7 @@ void CRenderManager::AddRecordedSecond(const DEBUG_INFO_PLAYER& info)
                           static_cast<double>(info.cacheBytes) / (1024 * 1024),
                           info.cacheLevel * 100, info.cacheTime),
       StringUtils::Format("read={:.1f}Mb/s", static_cast<double>(info.readRate) * 8 / 1e6),
+      RecordedWindows(),
       "audio=" + info.audio,
       "vq=" + info.video,
       info.player,
