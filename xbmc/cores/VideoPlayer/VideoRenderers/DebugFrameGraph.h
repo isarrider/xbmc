@@ -69,6 +69,9 @@ private:
   //! Columns uploaded per frame at most. A change of scale redraws all columns, up to 3840 by over
   //! 1000 rows, which would take one frame tens of milliseconds to upload on slow devices.
   static constexpr int MAX_UPLOAD_COLUMNS = 480;
+  static constexpr int MIN_UPLOAD_COLUMNS = 8;
+  //! Time per frame for uploading, the columns follow from the measured speed
+  static constexpr double UPLOAD_TIME_MS = 4.0;
 
   struct Buffer
   {
@@ -160,6 +163,8 @@ private:
   //! Columns still to upload to m_uploadTarget, which is shown once they are
   std::vector<std::pair<int, int>> m_uploadQueue;
   size_t m_uploadTarget{0};
+  //! Measured upload speed, starting slow like a new texture on a Fire TV Stick 4K Max
+  double m_uploadMsPerColumn{0.3};
   bool m_uploading{false};
   bool m_frontReady{false}; //!< the front buffer was uploaded completely
 
