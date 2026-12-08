@@ -339,6 +339,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
     m_width = width;
     m_height = height;
     m_pixels.assign(static_cast<size_t>(width) * height, 0);
+    m_frontReady = false;
     for (auto& buffer : m_buffers)
     {
       buffer.texture = CTexture::CreateTexture(width, height, XB_FMT_A8R8G8B8);
@@ -380,7 +381,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
 
 void CDebugFrameGraph::DrawFront(const CRect& view) const
 {
-  if (!m_buffers[m_front].texture || !m_buffers[m_front].initialized)
+  if (!m_buffers[m_front].texture || !m_frontReady)
     return;
 
   const unsigned int height = m_height;
@@ -419,7 +420,7 @@ void CDebugFrameGraph::DrawFront(const CRect& view) const
 
 void CDebugFrameGraph::QueueUpload()
 {
-  // A buffer that was never uploaded is filled whole and shown right away
+  // A buffer that was never uploaded is filled whole, also over several frames
   size_t target = m_front;
   if (m_buffers[m_front].initialized)
     target = (m_front + 1) % BUFFER_COUNT;
@@ -440,12 +441,11 @@ void CDebugFrameGraph::QueueUpload()
 
   if (!buffer.initialized)
   {
-    const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
-    buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
+    // At a 4K GUI and 80% height a buffer is 26 MB, which took up to half a second to upload in
+    // one frame on a Fire TV Stick 4K Max
+    buffer.texture->AllocateStorage(m_width, m_height, XB_FMT_A8R8G8B8);
     buffer.initialized = true;
-    m_uploadedBytes += TextureBytes(*buffer.texture);
-    m_uploadedRects = 1;
-    m_uploadQueue.clear();
+    m_uploadQueue = {{0, static_cast<int>(m_width) - 1}};
   }
 }
 
@@ -491,6 +491,7 @@ void CDebugFrameGraph::UploadQueued()
   if (m_uploadQueue.empty())
   {
     m_front = m_uploadTarget;
+    m_frontReady = true;
     m_uploading = false;
     m_legend = m_drawnLegend;
     m_shownCount = m_drawnCount;
@@ -510,6 +511,7 @@ void CDebugFrameGraph::Reset()
   m_shownCount = 0;
   m_uploadQueue.clear();
   m_uploading = false;
+  m_frontReady = false;
   m_frames = DEBUG_INFO_FRAMES{};
   // Assigning {} would keep the capacity
   m_pixels = std::vector<uint32_t>();
