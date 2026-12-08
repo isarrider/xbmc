@@ -438,14 +438,27 @@ void CDebugCoreUsage::Draw(Graph graph, float scale)
     text(plotX + plotWidth - textWidth(value) - font, top + font, value);
   }
 
-  // The total of all cores in a bar as high as all rows
+  // The total of all cores in a bar as high as all rows, made of one segment per core in its
+  // colour, from #0 at the bottom. The total is the cores' average, so a core's segment is its
+  // usage divided by the number of cores. The segments come from the same samples as the rows,
+  // the label is the system's total.
   const int x = plotX + plotWidth + padding;
   const int barTop = padding + textHeight + font;
   const int barBottom = h - padding;
-  const int totalTop =
-      barBottom - static_cast<int>(std::lround((barBottom - barTop) * total / 100));
+  const auto toBarY = [&](float usage)
+  { return barBottom - static_cast<int>(std::lround((barBottom - barTop) * usage / 100)); };
   fill(x, barTop, x + totalWidth, barBottom, COLOR_TRACK);
-  fill(x, totalTop, x + totalWidth, barBottom, UsageColor(total));
+  float stacked = 0.0f;
+  for (size_t core = 0; core < m_drawHistory.size(); ++core)
+  {
+    const float share = std::clamp(m_drawHistory[core].back(), 0.0f, 100.0f) /
+                        static_cast<float>(m_drawHistory.size());
+    // Rounded from the running sum, so the segments meet without gaps
+    fill(x, toBarY(std::min(stacked + share, 100.0f)), x + totalWidth, toBarY(stacked),
+         CORE_COLORS[core % CORE_COLORS.size()]);
+    stacked += share;
+  }
+  const int totalTop = toBarY(std::min(stacked, 100.0f));
   outline(x, totalTop, x + totalWidth, barBottom);
   text(x + (totalWidth - textWidth(totalValue)) / 2,
        std::max(totalTop - textHeight - font, padding / 2), totalValue);
