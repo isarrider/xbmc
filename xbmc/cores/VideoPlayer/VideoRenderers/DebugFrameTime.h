@@ -52,6 +52,7 @@ struct FrameRecord
   std::chrono::nanoseconds video{0}; //!< presenting the video picture
   std::chrono::nanoseconds overlay{0}; //!< the whole debug overlay, gathering included
   std::chrono::nanoseconds gather{0}; //!< gathering the debug info, 0 if not this frame
+  std::chrono::nanoseconds subtitles{0}; //!< drawing the subtitles and other overlays
   bool newPicture{false}; //!< a new video picture was picked for this frame
   double pts{0.0}; //!< of the picture shown, in seconds
   double lateMs{0.0}; //!< how late the picture was when it was picked

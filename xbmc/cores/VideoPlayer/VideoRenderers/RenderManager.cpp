@@ -731,7 +731,10 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
     CRect src, dst, view;
     m_pRenderer->GetVideoRect(src, dst, view);
     m_overlays.SetVideoRect(src, dst, view);
+    const auto subtitlesStart = std::chrono::steady_clock::now();
     m_overlays.Render(m_presentsource);
+    if (auto* record = KODI::DEBUG_FRAME_TIME::Recording())
+      record->subtitles = std::chrono::steady_clock::now() - subtitlesStart;
 
     if (m_renderDebug)
     {
@@ -1077,11 +1080,17 @@ std::string CRenderManager::RecordedWindows()
   const CGUIWindowManager& windows = gui->GetWindowManager();
   const int dialog = windows.GetTopmostDialog();
   const int modal = windows.GetTopmostModalDialog();
-  std::string text = "gui=" + CWindowTranslator::TranslateWindow(windows.GetActiveWindow());
+  // Windows without a name in the translator, e.g. from add-ons, are written as their number
+  const auto name = [](int id)
+  {
+    const std::string translated = CWindowTranslator::TranslateWindow(id);
+    return translated.empty() ? std::to_string(id) : translated;
+  };
+  std::string text = "gui=" + name(windows.GetActiveWindow());
   if (dialog != WINDOW_INVALID)
-    text += " dialog=" + CWindowTranslator::TranslateWindow(dialog);
+    text += " dialog=" + name(dialog);
   if (modal != WINDOW_INVALID && modal != dialog)
-    text += " modal=" + CWindowTranslator::TranslateWindow(modal);
+    text += " modal=" + name(modal);
   return text;
 }
 
