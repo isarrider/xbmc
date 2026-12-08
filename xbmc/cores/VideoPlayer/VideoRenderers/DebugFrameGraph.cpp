@@ -453,15 +453,27 @@ void CDebugFrameGraph::UploadQueued()
 {
   Buffer& buffer = m_buffers[m_uploadTarget];
   const auto* pixels = reinterpret_cast<const unsigned char*>(m_pixels.data());
-  int budget = MAX_UPLOAD_COLUMNS;
+  // As many columns as fit into the time per frame at the speed measured so far. The first
+  // uploads into a new texture were about five times slower than later ones on a Fire TV Stick
+  // 4K Max, so a fixed number of columns either takes far too long at first or is needlessly
+  // small later.
+  int budget = std::clamp(static_cast<int>(UPLOAD_TIME_MS / m_uploadMsPerColumn),
+                          MIN_UPLOAD_COLUMNS, MAX_UPLOAD_COLUMNS);
   while (!m_uploadQueue.empty() && budget > 0)
   {
     auto& [first, last] = m_uploadQueue.front();
     const int end = std::min(last, first + budget - 1);
     const unsigned int x = static_cast<unsigned int>(first);
     const unsigned int width = static_cast<unsigned int>(end - first + 1);
+    const auto uploadStart = std::chrono::steady_clock::now();
     const bool partial =
         buffer.texture->UploadRect(x, 0, width, m_height, m_width * 4, pixels + x * 4);
+    const double perColumn =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - uploadStart)
+            .count() /
+        width;
+    // Follows a change of speed within a few uploads, without jumping on a single slow one
+    m_uploadMsPerColumn = std::max(0.7 * m_uploadMsPerColumn + 0.3 * perColumn, 1e-4);
     if (!m_loggedUploadMode)
     {
       if (partial)
