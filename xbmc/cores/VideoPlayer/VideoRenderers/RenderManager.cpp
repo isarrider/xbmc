@@ -731,7 +731,10 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
     CRect src, dst, view;
     m_pRenderer->GetVideoRect(src, dst, view);
     m_overlays.SetVideoRect(src, dst, view);
+    const auto subtitlesStart = std::chrono::steady_clock::now();
     m_overlays.Render(m_presentsource);
+    if (auto* record = KODI::DEBUG_FRAME_TIME::Recording())
+      record->subtitles = std::chrono::steady_clock::now() - subtitlesStart;
 
     if (m_renderDebug)
     {
