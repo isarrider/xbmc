@@ -112,6 +112,13 @@ public:
               const unsigned char* pixels,
               bool loadToGPU);
 
+  /*!
+   * \brief Create the texture's storage on the GPU without uploading pixels, e.g. to fill it with
+   * UploadRect() over several frames. Its content is undefined until then. Backends that can't
+   * do this upload undefined pixels instead.
+   */
+  void AllocateStorage(unsigned int width, unsigned int height, XB_FMT format);
+
   /*! 
    * \brief Uploads the texture to the GPU. 
    */
@@ -160,6 +167,9 @@ private:
   CTexture(const CTexture& copy) = delete;
 
 protected:
+  //! Set while AllocateStorage() runs LoadToGPU(), which then passes no pixels
+  bool m_storageOnly{false};
+
   bool LoadFromFileInMem(unsigned char* buffer,
                          size_t size,
                          const std::string& mimeType,

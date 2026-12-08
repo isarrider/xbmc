@@ -321,7 +321,7 @@ void CGLESTexture::LoadToGPU()
   if (formatType == KD_TEX_FMT_SDR || formatType == KD_TEX_FMT_HDR)
   {
     glTexImage2D(GL_TEXTURE_2D, 0, glesFormat.internalFormat, m_textureWidth, m_textureHeight, 0,
-                 glesFormat.format, glesFormat.type, m_pixels);
+                 glesFormat.format, glesFormat.type, m_storageOnly ? nullptr : m_pixels);
     m_gpuWidth = m_textureWidth;
     m_gpuHeight = m_textureHeight;
     m_gpuFormat = m_textureFormat;
