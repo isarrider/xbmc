@@ -161,6 +161,7 @@ private:
   std::vector<std::pair<int, int>> m_uploadQueue;
   size_t m_uploadTarget{0};
   bool m_uploading{false};
+  bool m_frontReady{false}; //!< the front buffer was uploaded completely
 
   //! Cached AudioScaleMax() and FindStrongest() so GetLegend() and DrawChanged() don't scan twice
   mutable uint64_t m_audioMaxSerial{0};

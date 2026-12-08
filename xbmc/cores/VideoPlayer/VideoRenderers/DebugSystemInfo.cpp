@@ -187,6 +187,24 @@ CDebugSystemInfo::~CDebugSystemInfo()
   Reset();
 }
 
+void CDebugSystemInfo::PrepareSources()
+{
+#if defined(TARGET_POSIX)
+  if (!m_clustersRead)
+    ReadClusters();
+#endif
+#if defined(TARGET_ANDROID)
+  m_setupThermal = std::make_unique<Thermal>();
+  m_setupHeadroom = -1.0f;
+  if (m_setupThermal->manager && m_setupThermal->headroom)
+  {
+    const float headroom = m_setupThermal->headroom(m_setupThermal->manager, 0);
+    if (!std::isnan(headroom))
+      m_setupHeadroom = headroom;
+  }
+#endif
+}
+
 void CDebugSystemInfo::ReadClusters()
 {
   m_clustersRead = true;
@@ -302,16 +320,35 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_changed = true;
   }
 
-#if defined(TARGET_POSIX)
-  if (!m_clustersRead)
-    ReadClusters();
-  m_clockKHz.clear();
-  for (const auto& cores : m_clusters)
+  // Reading the CPU clusters and setting up the thermal manager the first time took over 100 ms
+  // on a Fire TV Stick 4K Max, so they are prepared on the draw thread. The clocks and thermal
+  // state follow once that is done.
+  if (!m_setupStarted)
   {
-    m_clockKHz.push_back(std::atoi(
-        ReadLine(StringUtils::Format("/sys/devices/system/cpu/cpu{}/cpufreq/scaling_cur_freq",
-                                     cores.front()))
-            .c_str()));
+    m_setupStarted = true;
+    m_setupJob.Start(m_drawThread, [this] { PrepareSources(); });
+  }
+  if (!m_setupDone && m_setupJob.TakeDone())
+  {
+    m_setupDone = true;
+#if defined(TARGET_ANDROID)
+    m_thermal = std::move(m_setupThermal);
+    m_thermalHeadroom = m_setupHeadroom;
+    m_nextHeadroom = now + HEADROOM_INTERVAL;
+#endif
+  }
+
+#if defined(TARGET_POSIX)
+  m_clockKHz.clear();
+  if (m_setupDone)
+  {
+    for (const auto& cores : m_clusters)
+    {
+      m_clockKHz.push_back(std::atoi(
+          ReadLine(StringUtils::Format("/sys/devices/system/cpu/cpu{}/cpufreq/scaling_cur_freq",
+                                       cores.front()))
+              .c_str()));
+    }
   }
 
   const std::string statm = ReadLine("/proc/self/statm");
@@ -336,10 +373,8 @@ void CDebugSystemInfo::Update(bool timeFrames)
 #endif
 
 #if defined(TARGET_ANDROID)
-  if (!m_thermal)
-    m_thermal = std::make_unique<Thermal>();
-  m_thermalStatus = m_thermal->manager ? m_thermal->status(m_thermal->manager) : -1;
-  if (m_thermal->manager && m_thermal->headroom && now >= m_nextHeadroom)
+  m_thermalStatus = m_thermal && m_thermal->manager ? m_thermal->status(m_thermal->manager) : -1;
+  if (m_thermal && m_thermal->manager && m_thermal->headroom && now >= m_nextHeadroom)
   {
     // Shows the last valid value in between
     const float headroom = m_thermal->headroom(m_thermal->manager, 0);
@@ -616,6 +651,11 @@ void CDebugSystemInfo::Reset()
   m_redrawDue = false;
   m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
   m_clockKHz.clear();
+  m_setupJob.Wait();
+  m_setupJob.TakeDone();
+  m_setupStarted = false;
+  m_setupDone = false;
+  m_setupThermal.reset();
   m_thermal.reset();
   m_thermalHeadroom = -1.0f;
   m_nextHeadroom = {};

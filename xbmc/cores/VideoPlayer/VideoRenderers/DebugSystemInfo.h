@@ -152,6 +152,15 @@ private:
   struct Thermal;
   std::unique_ptr<Thermal> m_thermal;
 
+  //! Runs on the draw thread: read the CPU clusters and set up the thermal manager
+  void PrepareSources();
+  CDebugDrawJob m_setupJob;
+  bool m_setupStarted{false};
+  bool m_setupDone{false};
+  // Owned by the setup job until it is done
+  std::unique_ptr<Thermal> m_setupThermal;
+  float m_setupHeadroom{-1.0f};
+
   float m_scale{0.0f};
   unsigned int m_width{0};
   unsigned int m_height{0};
