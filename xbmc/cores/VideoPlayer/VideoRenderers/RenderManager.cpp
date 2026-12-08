@@ -680,7 +680,33 @@ RESOLUTION CRenderManager::GetResolution()
 
 void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
 {
+  // For the debug recorder: how long the call takes in the GUI pass, and how long of that it waits
+  // at its end to get the graphics context back, which exitLock releases meanwhile. Destroyed in
+  // reverse order, releaseMark notes the time just before exitLock takes the context back, and
+  // recordCall adds both once it has.
+  struct RecordCall
+  {
+    std::chrono::steady_clock::time_point start;
+    std::chrono::steady_clock::time_point released;
+    bool active;
+    ~RecordCall()
+    {
+      if (auto* record = KODI::DEBUG_FRAME_TIME::Recording(); record && active)
+      {
+        const auto now = std::chrono::steady_clock::now();
+        record->renderManager += now - start;
+        record->relock += now - released;
+      }
+    }
+  };
+  struct ReleaseMark
+  {
+    std::chrono::steady_clock::time_point& released;
+    ~ReleaseMark() { released = std::chrono::steady_clock::now(); }
+  };
+  RecordCall recordCall{std::chrono::steady_clock::now(), {}, gui};
   CSingleExit exitLock(CServiceBroker::GetWinSystem()->GetGfxContext());
+  const ReleaseMark releaseMark{recordCall.released};
 
   {
     std::unique_lock lock(m_statelock);
