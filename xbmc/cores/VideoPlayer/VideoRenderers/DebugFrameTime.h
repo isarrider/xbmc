@@ -53,6 +53,10 @@ struct FrameRecord
   std::chrono::nanoseconds overlay{0}; //!< the whole debug overlay, gathering included
   std::chrono::nanoseconds gather{0}; //!< gathering the debug info, 0 if not this frame
   std::chrono::nanoseconds subtitles{0}; //!< drawing the subtitles and other overlays
+  //! The render manager's whole part of the GUI pass: video, subtitles, debug overlay and waits
+  std::chrono::nanoseconds renderManager{0};
+  //! Of that, waiting at its end to get the graphics context back, which it releases meanwhile
+  std::chrono::nanoseconds relock{0};
   bool newPicture{false}; //!< a new video picture was picked for this frame
   double pts{0.0}; //!< of the picture shown, in seconds
   double lateMs{0.0}; //!< how late the picture was when it was picked
