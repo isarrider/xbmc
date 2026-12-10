@@ -69,14 +69,20 @@ private:
   //! Columns uploaded per frame at most. A change of scale redraws all columns, up to 3840 by over
   //! 1000 rows, which would take one frame tens of milliseconds to upload on slow devices.
   static constexpr int MAX_UPLOAD_COLUMNS = 480;
+  static constexpr unsigned int TILE_WIDTH = 480;
   static constexpr int MIN_UPLOAD_COLUMNS = 8;
   //! Time per frame for uploading, the columns follow from the measured speed
   static constexpr double UPLOAD_TIME_MS = 4.0;
 
+  //! A buffer is split into tiles of TILE_WIDTH columns, each a texture of its own. The first
+  //! upload into a new texture took 50 to 120 ms on a Fire TV Stick 4K Max, whatever its size,
+  //! as the driver commits the texture's memory then, which is cheaper spread over small tiles.
   struct Buffer
   {
-    std::unique_ptr<CTexture> texture;
-    //! Whether this buffer has been uploaded to the GPU at least once
+    std::vector<std::unique_ptr<CTexture>> tiles;
+    //! Whether a tile's storage was created on the GPU
+    std::vector<bool> allocated;
+    //! Whether this buffer has been queued for upload whole at least once
     bool initialized{false};
     //! Columns drawn since this buffer was last uploaded, as inclusive [first, last] pairs
     std::vector<std::pair<int, int>> missed;
