@@ -281,9 +281,13 @@ std::shared_ptr<COverlay> COverlay::Create(ASS_Image* images, float width, float
   return std::make_shared<COverlayGlyphGLES>(images, width, height);
 }
 
-std::shared_ptr<COverlay> COverlay::Create(std::vector<SQuads>&& pages, float width, float height)
+std::shared_ptr<COverlay> COverlay::Create(std::vector<SQuads>&& pages,
+                                           float width,
+                                           float height,
+                                           COverlay* reuse)
 {
-  return std::make_shared<COverlayGlyphGLES>(std::move(pages), width, height);
+  return std::make_shared<COverlayGlyphGLES>(std::move(pages), width, height,
+                                             dynamic_cast<COverlayGlyphGLES*>(reuse));
 }
 
 COverlayGlyphGLES::COverlayGlyphGLES(ASS_Image* images, float width, float height)
@@ -293,15 +297,22 @@ COverlayGlyphGLES::COverlayGlyphGLES(ASS_Image* images, float width, float heigh
   std::vector<SQuads> pages;
   if (!convert_quad_pages(images, pages, maxTextureSize))
     pages.clear();
-  Init(pages, width, height);
+  Init(pages, width, height, nullptr);
 }
 
-COverlayGlyphGLES::COverlayGlyphGLES(std::vector<SQuads>&& pages, float width, float height)
+COverlayGlyphGLES::COverlayGlyphGLES(std::vector<SQuads>&& pages,
+                                     float width,
+                                     float height,
+                                     COverlayGlyphGLES* reuse)
 {
-  Init(pages, width, height);
+  std::vector<Page> none;
+  Init(pages, width, height, reuse ? &reuse->m_pages : &none);
 }
 
-void COverlayGlyphGLES::Init(std::vector<SQuads>& pages, float width, float height)
+void COverlayGlyphGLES::Init(std::vector<SQuads>& pages,
+                             float width,
+                             float height,
+                             std::vector<Page>* reuse)
 {
   m_width = 1.0;
   m_height = 1.0;
@@ -318,11 +329,44 @@ void COverlayGlyphGLES::Init(std::vector<SQuads>& pages, float width, float heig
     float u;
     float v;
 
-    glGenTextures(1, &page.texture);
-    glBindTexture(GL_TEXTURE_2D, page.texture);
+    if (!reuse)
+    {
+      glGenTextures(1, &page.texture);
+      glBindTexture(GL_TEXTURE_2D, page.texture);
 
-    LoadTexture(GL_TEXTURE_2D, quads.size_x, quads.size_y, quads.size_x, &u, &v, true,
-                quads.texture.data());
+      LoadTexture(GL_TEXTURE_2D, quads.size_x, quads.size_y, quads.size_x, &u, &v, true,
+                  quads.texture.data());
+    }
+    else
+    {
+      // Page sizes change with every text update, so storage is rounded up and taken over from the
+      // previous overlay while it fits. Stale texels outside the page aren't sampled because the
+      // packing leaves an empty gutter at its right and bottom edges.
+      if (i < reuse->size() && (*reuse)[i].width >= quads.size_x &&
+          (*reuse)[i].height >= quads.size_y)
+      {
+        std::swap(page.texture, (*reuse)[i].texture);
+        page.width = (*reuse)[i].width;
+        page.height = (*reuse)[i].height;
+        glBindTexture(GL_TEXTURE_2D, page.texture);
+      }
+      else
+      {
+        constexpr GLsizei STEP = 64;
+        page.width = (quads.size_x + STEP - 1) / STEP * STEP;
+        page.height = (quads.size_y + STEP - 1) / STEP * STEP;
+        glGenTextures(1, &page.texture);
+        glBindTexture(GL_TEXTURE_2D, page.texture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, page.width, page.height, 0, GL_ALPHA,
+                     GL_UNSIGNED_BYTE, nullptr);
+      }
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, quads.size_x, quads.size_y, GL_ALPHA,
+                      GL_UNSIGNED_BYTE, quads.texture.data());
+      VerifyGLState();
+      u = static_cast<float>(quads.size_x) / page.width;
+      v = static_cast<float>(quads.size_y) / page.height;
+    }
 
     float scale_u = u / quads.size_x;
     float scale_v = v / quads.size_y;
