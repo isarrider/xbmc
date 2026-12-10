@@ -612,7 +612,8 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
         m_text.reset();
       else if (m_ready->changed || !m_text)
 #if defined(HAS_GLES)
-        m_text = COverlay::Create(std::move(m_ready->pages), rOpts.frameWidth, rOpts.frameHeight);
+        m_text = COverlay::Create(std::move(m_ready->pages), rOpts.frameWidth, rOpts.frameHeight,
+                                  m_text.get());
 #else
         m_text = COverlay::Create(m_ready->First(), rOpts.frameWidth, rOpts.frameHeight);
 #endif
