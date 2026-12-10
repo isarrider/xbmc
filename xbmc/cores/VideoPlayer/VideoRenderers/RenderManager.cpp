@@ -772,12 +772,25 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
       {
         m_debugInfoTimer.Set(250ms);
         UpdateRecording();
+        using KODI::DEBUG_FRAME_TIME::FrameRecord;
+        FrameRecord* record = KODI::DEBUG_FRAME_TIME::Recording();
+        auto partStart = std::chrono::steady_clock::now();
+        // Adds the time since the last part's end to \p part when recording
+        const auto timePart = [&](std::chrono::nanoseconds FrameRecord::*part)
+        {
+          const auto now = std::chrono::steady_clock::now();
+          if (record)
+            record->*part += now - partStart;
+          partStart = now;
+        };
         if (m_renderDebugVideo)
         {
           DEBUG_INFO_VIDEO video = m_pRenderer->GetDebugInfo(m_presentsource);
           DEBUG_INFO_RENDER render = CServiceBroker::GetWinSystem()->GetDebugInfo();
+          timePart(&FrameRecord::gatherPlayer);
 
           m_debugRenderer.SetInfo(video, render);
+          timePart(&FrameRecord::gatherLines);
         }
         else
         {
@@ -812,16 +825,21 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
                                               refreshrate, missedvblanks, clockspeed * 100);
           }
 
+          timePart(&FrameRecord::gatherPlayer);
+
           if (CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDebugGraph)
             m_playerPort->GetDebugFrames(m_debugFrames);
+          timePart(&FrameRecord::gatherFrames);
           m_debugRenderer.SetInfo(info, m_debugFrames);
+          timePart(&FrameRecord::gatherLines);
           if (m_debugRecorder.IsRecording() && m_recordSecondTimer.IsTimePast())
           {
             m_recordSecondTimer.Set(1000ms);
             AddRecordedSecond(info);
+            timePart(&FrameRecord::gatherSecond);
           }
         }
-        if (auto* record = KODI::DEBUG_FRAME_TIME::Recording())
+        if (record)
           record->gather = std::chrono::steady_clock::now() - debugStart;
       }
 
