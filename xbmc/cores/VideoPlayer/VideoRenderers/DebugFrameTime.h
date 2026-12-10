@@ -52,6 +52,12 @@ struct FrameRecord
   std::chrono::nanoseconds video{0}; //!< presenting the video picture
   std::chrono::nanoseconds overlay{0}; //!< the whole debug overlay, gathering included
   std::chrono::nanoseconds gather{0}; //!< gathering the debug info, 0 if not this frame
+  //! Parts of gather: reading the player's and renderer's info, the frames for the graph, making
+  //! the lines from them and the recording's row each second
+  std::chrono::nanoseconds gatherPlayer{0};
+  std::chrono::nanoseconds gatherFrames{0};
+  std::chrono::nanoseconds gatherLines{0};
+  std::chrono::nanoseconds gatherSecond{0};
   std::chrono::nanoseconds subtitles{0}; //!< drawing the subtitles and other overlays
   //! The render manager's whole part of the GUI pass: video, subtitles, debug overlay and waits
   std::chrono::nanoseconds renderManager{0};

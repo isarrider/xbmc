@@ -31,7 +31,7 @@ constexpr auto DUMP_INTERVAL = std::chrono::minutes(1);
 
 constexpr std::string_view COLUMNS =
     "t_ms,interval_ms,frame_ms,swap_ms,gui_ms,rm_ms,relock_ms,video_ms,subs_ms,overlay_ms,"
-    "gather_ms,text_ms,"
+    "gather_ms,gather_player_ms,gather_frames_ms,gather_lines_ms,gather_second_ms,text_ms,"
     "layout_ms,graph_ms,graph_rects,graph_kb,cpu_graphic_ms,frames_graphic_ms,layer_ms,ran_ms,new_"
     "pic,pts,"
     "late_ms,skipped,late_frames,queued,missed_vblanks,clock_pct";
@@ -298,12 +298,15 @@ std::string CDebugRecorder::Format(const Batch& batch) const
     const auto ownGui = std::max(f.gui - f.renderManager, std::chrono::nanoseconds(0));
     const auto ownText = std::max(f.overlay - f.gather - graphics, std::chrono::nanoseconds(0));
     text += StringUtils::Format(
-        "{:.1f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{},"
+        "{:.1f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f}"
+        ","
+        "{:.2f},{:.2f},{:.2f},{},"
         "{:.2f},{},{},"
         "{:.2f},{:.2f},{:.2f},{:.2f},{},{:.3f},{:.1f},{},{},{},{},{:.3f}\n",
         Ms(f.begin - batch.start), Ms(f.interval), Ms(f.work), Ms(f.swap), Ms(ownGui),
         Ms(f.renderManager), Ms(f.relock), Ms(f.video), Ms(f.subtitles), Ms(f.overlay),
-        Ms(f.gather), Ms(ownText),
+        Ms(f.gather), Ms(f.gatherPlayer), Ms(f.gatherFrames), Ms(f.gatherLines), Ms(f.gatherSecond),
+        Ms(ownText),
         f.layout.count() >= 0 ? StringUtils::Format("{:.2f}", Ms(f.layout)) : std::string(),
         Ms(f.graph), f.graphRects, f.graphBytes / 1024, Ms(f.cpuGraphic), Ms(f.framesGraphic),
         Ms(f.layer), Ms(f.cpu), f.newPicture ? 1 : 0, f.pts, f.lateMs, f.skipped, f.lateFrames,
