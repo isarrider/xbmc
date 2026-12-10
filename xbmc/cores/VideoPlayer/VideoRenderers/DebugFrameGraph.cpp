@@ -123,6 +123,25 @@ size_t TextureBytes(const CTexture& texture)
 {
   return static_cast<size_t>(texture.GetTextureWidth()) * texture.GetTextureHeight() * 4;
 }
+
+//! Remove the columns [first, last] from sorted, merged [first, last] intervals
+void RemoveInterval(std::vector<std::pair<int, int>>& intervals, int first, int last)
+{
+  std::vector<std::pair<int, int>> kept;
+  for (const auto& [a, b] : intervals)
+  {
+    if (b < first || a > last)
+    {
+      kept.emplace_back(a, b);
+      continue;
+    }
+    if (a < first)
+      kept.emplace_back(a, first - 1);
+    if (b > last)
+      kept.emplace_back(last + 1, b);
+  }
+  intervals.swap(kept);
+}
 } // namespace
 
 CDebugFrameGraph::CDebugFrameGraph(CDebugDrawThread& drawThread) : m_drawThread(drawThread)
@@ -286,7 +305,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   {
     m_drawTime = m_job.Time();
     m_drawCpu = m_job.CpuTime();
-    if (!m_dirty.empty() && m_buffers[0].texture)
+    if (!m_dirty.empty() && !m_buffers[0].tiles.empty())
     {
       QueueUpload();
     }
@@ -334,24 +353,30 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   const unsigned int height = std::max(
       static_cast<unsigned int>(view.Height() * static_cast<float>(m_heightPercent) / 100), 1u);
 
-  if (width != m_width || height != m_height || !m_buffers[0].texture)
+  if (width != m_width || height != m_height || m_buffers[0].tiles.empty())
   {
     m_width = width;
     m_height = height;
     m_pixels.assign(static_cast<size_t>(width) * height, 0);
     m_frontReady = false;
+    const unsigned int tileCount = (width + TILE_WIDTH - 1) / TILE_WIDTH;
     for (auto& buffer : m_buffers)
     {
-      buffer.texture = CTexture::CreateTexture(width, height, XB_FMT_A8R8G8B8);
-      buffer.initialized = false;
-      buffer.missed.clear();
-      if (!buffer.texture)
+      // Only the objects, their storage is created when a tile is first uploaded
+      buffer = Buffer{};
+      for (unsigned int tile = 0; tile < tileCount; ++tile)
       {
-        for (auto& failed : m_buffers)
-          failed = Buffer{};
-        m_dirty.clear();
-        return false;
+        const unsigned int tileWidth = std::min(TILE_WIDTH, width - tile * TILE_WIDTH);
+        buffer.tiles.push_back(CTexture::CreateTexture(tileWidth, height, XB_FMT_A8R8G8B8));
+        if (!buffer.tiles.back())
+        {
+          for (auto& failed : m_buffers)
+            failed = Buffer{};
+          m_dirty.clear();
+          return false;
+        }
       }
+      buffer.allocated.assign(tileCount, false);
     }
     m_front = 0;
     m_dirty.clear();
@@ -381,40 +406,37 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
 
 void CDebugFrameGraph::DrawFront(const CRect& view) const
 {
-  if (!m_buffers[m_front].texture || !m_frontReady)
+  const Buffer& buffer = m_buffers[m_front];
+  if (buffer.tiles.empty() || !m_frontReady)
     return;
 
-  const unsigned int height = m_height;
-  const CTexture& texture = *m_buffers[m_front].texture;
-  const unsigned int imageWidth = texture.GetWidth();
   const float bottom = view.y2;
-  const float top = bottom - static_cast<float>(height);
-  // The texture may be padded, e.g. to a power of two
-  const float u = static_cast<float>(imageWidth) / static_cast<float>(texture.GetTextureWidth());
-  const float v = static_cast<float>(height) / static_cast<float>(texture.GetTextureHeight());
-
-  // In scroll mode the newest drawn column is at the right edge
+  const float top = bottom - static_cast<float>(m_height);
+  // In scroll mode the newest drawn column is at the right edge, so column c is shown at
+  // (c + shift) % width, and a tile may wrap around to the left edge
   const unsigned int shift =
       m_shownSweep ? 0 : static_cast<unsigned int>((m_width - m_shownCount % m_width) % m_width);
-  if (shift == 0)
+  for (size_t tile = 0; tile < buffer.tiles.size(); ++tile)
   {
-    const CRect rect(view.x1, top, view.x1 + static_cast<float>(imageWidth), bottom);
-    const CRect texCoords(0.0f, 0.0f, u, v);
-    CGUITexture::DrawQuad(rect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &texCoords, -1.0f);
-  }
-  else
-  {
-    // The right part of the texture wraps around to the left edge
-    const float split = static_cast<float>(imageWidth - shift) / static_cast<float>(imageWidth);
-    const CRect leftRect(view.x1, top, view.x1 + static_cast<float>(shift), bottom);
-    const CRect leftCoords(split * u, 0.0f, u, v);
-    CGUITexture::DrawQuad(leftRect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &leftCoords,
-                          -1.0f);
-    const CRect rightRect(view.x1 + static_cast<float>(shift), top,
-                          view.x1 + static_cast<float>(imageWidth), bottom);
-    const CRect rightCoords(0.0f, 0.0f, split * u, v);
-    CGUITexture::DrawQuad(rightRect, 0xFFFFFFFF, m_buffers[m_front].texture.get(), &rightCoords,
-                          -1.0f);
+    const CTexture& texture = *buffer.tiles[tile];
+    const unsigned int first = static_cast<unsigned int>(tile) * TILE_WIDTH;
+    const unsigned int columns = texture.GetWidth();
+    // The texture may be padded, e.g. to a power of two
+    const float u = 1.0f / static_cast<float>(texture.GetTextureWidth());
+    const float v = static_cast<float>(m_height) / static_cast<float>(texture.GetTextureHeight());
+    const auto draw = [&](unsigned int from, unsigned int count, unsigned int screenX)
+    {
+      const CRect rect(view.x1 + static_cast<float>(screenX), top,
+                       view.x1 + static_cast<float>(screenX + count), bottom);
+      const CRect coords(static_cast<float>(from) * u, 0.0f, static_cast<float>(from + count) * u,
+                         v);
+      CGUITexture::DrawQuad(rect, 0xFFFFFFFF, buffer.tiles[tile].get(), &coords, -1.0f);
+    };
+    const unsigned int screenX = (first + shift) % m_width;
+    const unsigned int beforeWrap = std::min(columns, m_width - screenX);
+    draw(0, beforeWrap, screenX);
+    if (beforeWrap < columns)
+      draw(beforeWrap, columns - beforeWrap, 0);
   }
 }
 
@@ -442,8 +464,7 @@ void CDebugFrameGraph::QueueUpload()
   if (!buffer.initialized)
   {
     // At a 4K GUI and 80% height a buffer is 26 MB, which took up to half a second to upload in
-    // one frame on a Fire TV Stick 4K Max
-    buffer.texture->AllocateStorage(m_width, m_height, XB_FMT_A8R8G8B8);
+    // one frame on a Fire TV Stick 4K Max, so it is filled like any other change
     buffer.initialized = true;
     m_uploadQueue = {{0, static_cast<int>(m_width) - 1}};
   }
@@ -459,21 +480,42 @@ void CDebugFrameGraph::UploadQueued()
   // small later.
   int budget = std::clamp(static_cast<int>(UPLOAD_TIME_MS / m_uploadMsPerColumn),
                           MIN_UPLOAD_COLUMNS, MAX_UPLOAD_COLUMNS);
+  bool createdTile = false;
   while (!m_uploadQueue.empty() && budget > 0)
   {
     auto& [first, last] = m_uploadQueue.front();
-    const int end = std::min(last, first + budget - 1);
+    const size_t tile = static_cast<size_t>(first) / TILE_WIDTH;
+    const int tileFirst = static_cast<int>(tile * TILE_WIDTH);
+    const int tileLast = tileFirst + static_cast<int>(buffer.tiles[tile]->GetWidth()) - 1;
+    CTexture& texture = *buffer.tiles[tile];
+
+    // At most one new tile per frame, as its first upload is the slow one
+    const bool create = !buffer.allocated[tile];
+    if (create && createdTile)
+      break;
+    if (create)
+    {
+      texture.AllocateStorage(texture.GetWidth(), m_height, XB_FMT_A8R8G8B8);
+      buffer.allocated[tile] = true;
+      createdTile = true;
+    }
+
+    const int end = std::min({last, first + budget - 1, tileLast});
     const unsigned int x = static_cast<unsigned int>(first);
     const unsigned int width = static_cast<unsigned int>(end - first + 1);
     const auto uploadStart = std::chrono::steady_clock::now();
-    const bool partial =
-        buffer.texture->UploadRect(x, 0, width, m_height, m_width * 4, pixels + x * 4);
-    const double perColumn =
-        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - uploadStart)
-            .count() /
-        width;
-    // Follows a change of speed within a few uploads, without jumping on a single slow one
-    m_uploadMsPerColumn = std::max(0.7 * m_uploadMsPerColumn + 0.3 * perColumn, 1e-4);
+    const bool partial = texture.UploadRect(x - static_cast<unsigned int>(tileFirst), 0, width,
+                                            m_height, m_width * 4, pixels + x * 4);
+    // A new tile's first upload says nothing about the speed of later ones
+    if (!create)
+    {
+      const double perColumn =
+          std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - uploadStart)
+              .count() /
+          width;
+      // Follows a change of speed within a few uploads, without jumping on a single slow one
+      m_uploadMsPerColumn = std::max(0.7 * m_uploadMsPerColumn + 0.3 * perColumn, 1e-4);
+    }
     if (!m_loggedUploadMode)
     {
       if (partial)
@@ -484,11 +526,14 @@ void CDebugFrameGraph::UploadQueued()
     }
     if (!partial)
     {
-      buffer.texture->Update(m_width, m_height, m_width * 4, XB_FMT_A8R8G8B8, pixels, true);
-      m_uploadedBytes += TextureBytes(*buffer.texture);
+      // The whole tile instead, and nothing more of it from the queue
+      texture.Update(texture.GetWidth(), m_height, m_width * 4, XB_FMT_A8R8G8B8,
+                     pixels + static_cast<size_t>(tileFirst) * 4, true);
+      m_uploadedBytes += TextureBytes(texture);
       ++m_uploadedRects;
-      m_uploadQueue.clear();
-      break;
+      RemoveInterval(m_uploadQueue, tileFirst, tileLast);
+      budget -= static_cast<int>(texture.GetWidth());
+      continue;
     }
     m_uploadedBytes += static_cast<size_t>(width) * m_height * 4;
     ++m_uploadedRects;
