@@ -103,15 +103,18 @@ private:
 
   std::chrono::steady_clock::time_point m_lastSample;
   std::chrono::steady_clock::time_point m_nextSample;
-  std::vector<std::vector<int>> m_clusters; //!< cores that share a clock
-  bool m_clustersRead{false};
-  std::vector<int> m_clockKHz; //!< per cluster
-  uint64_t m_kodiBytes{0};
-  uint64_t m_availableBytes{0};
-  int m_gpuMHz{-1};
-  int m_thermalStatus{-1};
-  float m_thermalHeadroom{-1.0f};
-  std::chrono::steady_clock::time_point m_nextHeadroom;
+  //! What the System line and the GPU clock show, read from files and Android
+  struct Readings
+  {
+    std::vector<int> clockKHz; //!< per cluster
+    uint64_t kodiBytes{0};
+    uint64_t availableBytes{0};
+    int gpuMHz{-1};
+    int thermalStatus{-1};
+    float thermalHeadroom{-1.0f};
+  };
+  //! The last finished reading
+  Readings m_readings;
   float m_budgetMs{0.0f};
   std::chrono::nanoseconds m_overlaySum{0};
   std::chrono::nanoseconds m_graphicsSum{0};
@@ -150,16 +153,21 @@ private:
   std::chrono::nanoseconds m_drawCpu{0};
 
   struct Thermal;
-  std::unique_ptr<Thermal> m_thermal;
 
   //! Runs on the draw thread: read the CPU clusters and set up the thermal manager
   void PrepareSources();
+  //! Runs on the draw thread after PrepareSources(), into m_read
+  void Read();
   CDebugDrawJob m_setupJob;
   bool m_setupStarted{false};
-  bool m_setupDone{false};
-  // Owned by the setup job until it is done
-  std::unique_ptr<Thermal> m_setupThermal;
-  float m_setupHeadroom{-1.0f};
+  CDebugDrawJob m_readJob;
+  // Only used on the draw thread, which runs the setup before any reading
+  std::vector<std::vector<int>> m_clusters; //!< cores that share a clock
+  bool m_clustersRead{false};
+  std::unique_ptr<Thermal> m_thermal;
+  std::chrono::steady_clock::time_point m_nextHeadroom;
+  //! Owned by the read job while it runs
+  Readings m_read;
 
   float m_scale{0.0f};
   unsigned int m_width{0};

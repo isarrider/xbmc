@@ -104,7 +104,7 @@ protected:
   //! Declared before the graphics, which wait for their drawings when they are destroyed
   CDebugDrawThread m_drawThread;
   CDebugFrameGraph m_frameGraph{m_drawThread};
-  CDebugThreadUsage m_threadUsage;
+  CDebugThreadUsage m_threadUsage{m_drawThread};
   CDebugCoreUsage m_coreUsage{m_drawThread};
   CDebugCoreUsage::Graph m_coreGraph{CDebugCoreUsage::Graph::OFF};
   CDebugSystemInfo m_systemInfo{m_drawThread};

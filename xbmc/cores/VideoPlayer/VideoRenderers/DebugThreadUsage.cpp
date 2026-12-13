@@ -33,29 +33,37 @@ struct ThreadGroup
 };
 } // namespace
 
-const std::string& CDebugThreadUsage::GetSummary(int maxEntries)
+std::string CDebugThreadUsage::GetSummary(int maxEntries)
 {
+  if (m_job.TakeDone())
+    m_entries = m_readEntries;
+
   // Also limit attempts that return nothing, e.g. where the platform cannot tell
   const auto now = std::chrono::steady_clock::now();
-  if (now < m_nextAttempt)
-    return m_summary;
-  m_nextAttempt = now - (now.time_since_epoch() - UPDATE_PHASE) % UPDATE_INTERVAL + UPDATE_INTERVAL;
-  if (2 * (m_nextAttempt - now) < UPDATE_INTERVAL)
-    m_nextAttempt += UPDATE_INTERVAL;
+  if (now >= m_nextAttempt && !m_job.Busy())
+  {
+    m_nextAttempt =
+        now - (now.time_since_epoch() - UPDATE_PHASE) % UPDATE_INTERVAL + UPDATE_INTERVAL;
+    if (2 * (m_nextAttempt - now) < UPDATE_INTERVAL)
+      m_nextAttempt += UPDATE_INTERVAL;
+    m_job.Start(m_drawThread, [this] { Update(); });
+  }
 
-  if (now - m_lastRead > MAX_SAMPLE_GAP)
+  const size_t count = std::min(m_entries.size(), static_cast<size_t>(std::max(maxEntries, 0)));
+  return StringUtils::Join(std::vector<std::string>(m_entries.begin(), m_entries.begin() + count),
+                           ", ");
+}
+
+void CDebugThreadUsage::Update()
+{
+  const auto start = std::chrono::steady_clock::now();
+  if (start - m_lastRead > MAX_SAMPLE_GAP)
   {
     m_lastRead = {};
     m_threadSeconds.clear();
-    m_summary.clear();
+    m_readEntries.clear();
   }
 
-  Update(static_cast<size_t>(maxEntries));
-  return m_summary;
-}
-
-void CDebugThreadUsage::Update(size_t maxEntries)
-{
   const auto cpuInfo = CServiceBroker::GetCPUInfo();
   if (!cpuInfo)
     return;
@@ -105,7 +113,7 @@ void CDebugThreadUsage::Update(size_t maxEntries)
   for (const auto& group : groups)
   {
     const double usage = group.seconds * 100.0 / elapsed;
-    if (entries.size() >= maxEntries || usage < 1.0)
+    if (usage < 1.0)
       break;
 
     const long percent = std::lround(usage);
@@ -115,5 +123,5 @@ void CDebugThreadUsage::Update(size_t maxEntries)
     else
       entries.push_back(StringUtils::Format("{} {}%", group.name, percent));
   }
-  m_summary = StringUtils::Join(entries, ", ");
+  m_readEntries = std::move(entries);
 }

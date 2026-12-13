@@ -332,7 +332,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
 
   if (advancedSettings->m_videoDebugThreads)
   {
-    const std::string& threadUsage =
+    const std::string threadUsage =
         m_threadUsage.GetSummary(advancedSettings->m_videoDebugThreadsCount);
     if (!threadUsage.empty())
       set("threads", "Threads: " + threadUsage);
