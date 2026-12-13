@@ -194,13 +194,62 @@ void CDebugSystemInfo::PrepareSources()
     ReadClusters();
 #endif
 #if defined(TARGET_ANDROID)
-  m_setupThermal = std::make_unique<Thermal>();
-  m_setupHeadroom = -1.0f;
-  if (m_setupThermal->manager && m_setupThermal->headroom)
+  m_thermal = std::make_unique<Thermal>();
+  m_read.thermalHeadroom = -1.0f;
+  if (m_thermal->manager && m_thermal->headroom)
   {
-    const float headroom = m_setupThermal->headroom(m_setupThermal->manager, 0);
+    const float headroom = m_thermal->headroom(m_thermal->manager, 0);
     if (!std::isnan(headroom))
-      m_setupHeadroom = headroom;
+      m_read.thermalHeadroom = headroom;
+  }
+  m_nextHeadroom = std::chrono::steady_clock::now() + HEADROOM_INTERVAL;
+#endif
+}
+
+void CDebugSystemInfo::Read()
+{
+#if defined(TARGET_POSIX)
+  m_read.clockKHz.clear();
+  for (const auto& cores : m_clusters)
+  {
+    m_read.clockKHz.push_back(std::atoi(
+        ReadLine(StringUtils::Format("/sys/devices/system/cpu/cpu{}/cpufreq/scaling_cur_freq",
+                                     cores.front()))
+            .c_str()));
+  }
+
+  const std::string statm = ReadLine("/proc/self/statm");
+  const auto fields = StringUtils::Split(statm, ' ');
+  m_read.kodiBytes = fields.size() > 1 ? std::strtoull(fields[1].c_str(), nullptr, 10) *
+                                             static_cast<uint64_t>(sysconf(_SC_PAGESIZE))
+                                       : 0;
+  m_read.availableBytes = 0;
+  std::ifstream meminfo("/proc/meminfo");
+  for (std::string line; std::getline(meminfo, line);)
+  {
+    if (StringUtils::StartsWith(line, "MemAvailable:"))
+    {
+      m_read.availableBytes = std::strtoull(line.c_str() + 13, nullptr, 10) * 1024;
+      break;
+    }
+  }
+
+  // Mali reports kHz
+  const std::string gpu = ReadLine("/sys/class/misc/mali0/device/cur_freq");
+  m_read.gpuMHz = gpu.empty() ? -1 : std::atoi(gpu.c_str()) / 1000;
+#endif
+
+#if defined(TARGET_ANDROID)
+  m_read.thermalStatus =
+      m_thermal && m_thermal->manager ? m_thermal->status(m_thermal->manager) : -1;
+  const auto now = std::chrono::steady_clock::now();
+  if (m_thermal && m_thermal->manager && m_thermal->headroom && now >= m_nextHeadroom)
+  {
+    // Shows the last valid value in between
+    const float headroom = m_thermal->headroom(m_thermal->manager, 0);
+    if (!std::isnan(headroom))
+      m_read.thermalHeadroom = headroom;
+    m_nextHeadroom = now + HEADROOM_INTERVAL;
   }
 #endif
 }
@@ -235,6 +284,9 @@ void CDebugSystemInfo::ReadClusters()
 void CDebugSystemInfo::Update(bool timeFrames)
 {
   KODI::DEBUG_FRAME_TIME::SetEnabled(timeFrames);
+
+  if (m_readJob.TakeDone())
+    m_readings = m_read;
 
   const auto now = std::chrono::steady_clock::now();
   if (now < m_nextSample)
@@ -321,68 +373,15 @@ void CDebugSystemInfo::Update(bool timeFrames)
   }
 
   // Reading the CPU clusters and setting up the thermal manager the first time took over 100 ms
-  // on a Fire TV Stick 4K Max, so they are prepared on the draw thread. The clocks and thermal
-  // state follow once that is done.
+  // on a Fire TV Stick 4K Max, and reading the files below 4 to 5 ms each second, so both run on
+  // the draw thread. It runs its jobs in order, so the first reading follows the setup.
   if (!m_setupStarted)
   {
     m_setupStarted = true;
     m_setupJob.Start(m_drawThread, [this] { PrepareSources(); });
   }
-  if (!m_setupDone && m_setupJob.TakeDone())
-  {
-    m_setupDone = true;
-#if defined(TARGET_ANDROID)
-    m_thermal = std::move(m_setupThermal);
-    m_thermalHeadroom = m_setupHeadroom;
-    m_nextHeadroom = now + HEADROOM_INTERVAL;
-#endif
-  }
-
-#if defined(TARGET_POSIX)
-  m_clockKHz.clear();
-  if (m_setupDone)
-  {
-    for (const auto& cores : m_clusters)
-    {
-      m_clockKHz.push_back(std::atoi(
-          ReadLine(StringUtils::Format("/sys/devices/system/cpu/cpu{}/cpufreq/scaling_cur_freq",
-                                       cores.front()))
-              .c_str()));
-    }
-  }
-
-  const std::string statm = ReadLine("/proc/self/statm");
-  const auto fields = StringUtils::Split(statm, ' ');
-  m_kodiBytes = fields.size() > 1 ? std::strtoull(fields[1].c_str(), nullptr, 10) *
-                                        static_cast<uint64_t>(sysconf(_SC_PAGESIZE))
-                                  : 0;
-  m_availableBytes = 0;
-  std::ifstream meminfo("/proc/meminfo");
-  for (std::string line; std::getline(meminfo, line);)
-  {
-    if (StringUtils::StartsWith(line, "MemAvailable:"))
-    {
-      m_availableBytes = std::strtoull(line.c_str() + 13, nullptr, 10) * 1024;
-      break;
-    }
-  }
-
-  // Mali reports kHz
-  const std::string gpu = ReadLine("/sys/class/misc/mali0/device/cur_freq");
-  m_gpuMHz = gpu.empty() ? -1 : std::atoi(gpu.c_str()) / 1000;
-#endif
-
-#if defined(TARGET_ANDROID)
-  m_thermalStatus = m_thermal && m_thermal->manager ? m_thermal->status(m_thermal->manager) : -1;
-  if (m_thermal && m_thermal->manager && m_thermal->headroom && now >= m_nextHeadroom)
-  {
-    // Shows the last valid value in between
-    const float headroom = m_thermal->headroom(m_thermal->manager, 0);
-    if (!std::isnan(headroom))
-      m_thermalHeadroom = headroom;
-    m_nextHeadroom = now + HEADROOM_INTERVAL;
-  }
-#endif
+  if (!m_readJob.Busy())
+    m_readJob.Start(m_drawThread, [this] { Read(); });
 }
 
 std::string CDebugSystemInfo::GetSystemSummary() const
@@ -391,32 +390,33 @@ std::string CDebugSystemInfo::GetSystemSummary() const
     return {};
 
   std::string summary;
-  if (!m_clockKHz.empty())
+  if (!m_readings.clockKHz.empty())
   {
     std::vector<std::string> clocks;
-    for (const int kHz : m_clockKHz)
+    for (const int kHz : m_readings.clockKHz)
       clocks.push_back(StringUtils::Format("{:.2f}", kHz / 1e6));
     summary += "CPU " + StringUtils::Join(clocks, " / ") + " GHz  ";
   }
-  if (m_kodiBytes > 0)
+  if (m_readings.kodiBytes > 0)
   {
-    summary += "RAM Kodi " + FormatBytes(m_kodiBytes);
-    if (m_availableBytes > 0)
-      summary += ", free " + FormatBytes(m_availableBytes);
+    summary += "RAM Kodi " + FormatBytes(m_readings.kodiBytes);
+    if (m_readings.availableBytes > 0)
+      summary += ", free " + FormatBytes(m_readings.availableBytes);
     summary += "  ";
   }
-  if (m_thermalStatus >= 0)
+  if (m_readings.thermalStatus >= 0)
   {
     static constexpr std::array<std::string_view, 7> names = {
         "ok", "light", "moderate", "severe", "critical", "emergency", "shutdown"};
-    const std::string_view name =
-        m_thermalStatus < static_cast<int>(names.size()) ? names[m_thermalStatus] : "?";
-    const std::string_view color = m_thermalStatus == 0   ? ASS_LOW
-                                   : m_thermalStatus <= 2 ? ASS_MEDIUM
-                                                          : ASS_HIGH;
+    const std::string_view name = m_readings.thermalStatus < static_cast<int>(names.size())
+                                      ? names[m_readings.thermalStatus]
+                                      : "?";
+    const std::string_view color = m_readings.thermalStatus == 0   ? ASS_LOW
+                                   : m_readings.thermalStatus <= 2 ? ASS_MEDIUM
+                                                                   : ASS_HIGH;
     summary += StringUtils::Format("Thermal {}{}", color, name);
-    if (m_thermalHeadroom >= 0.0f && !std::isnan(m_thermalHeadroom))
-      summary += StringUtils::Format(" {:.2f}", m_thermalHeadroom);
+    if (m_readings.thermalHeadroom >= 0.0f && !std::isnan(m_readings.thermalHeadroom))
+      summary += StringUtils::Format(" {:.2f}", m_readings.thermalHeadroom);
     summary += ASS_RESET;
   }
   StringUtils::TrimRight(summary);
@@ -483,15 +483,15 @@ std::string CDebugSystemInfo::GetFrameSummary() const
       m_current.overBudget > 0 ? ASS_HIGH : ASS_LOW, m_current.overBudget, ASS_RESET, overBudget,
       OVER_BUDGET_SECONDS, BudgetAss(m_current.busyPercent, 100.0f), m_current.busyPercent,
       ASS_RESET);
-  if (m_current.gpuMs >= 0.0f || m_gpuMHz > 0)
+  if (m_current.gpuMs >= 0.0f || m_readings.gpuMHz > 0)
   {
     summary += "  GPU";
     if (m_current.gpuMs >= 0.0f)
       summary +=
           StringUtils::Format(" {}{:.1f} ms, {:.0f}%{}", BudgetAss(m_current.gpuPercent, 100.0f),
                               m_current.gpuMs, m_current.gpuPercent, ASS_RESET);
-    if (m_gpuMHz > 0)
-      summary += StringUtils::Format(" @ {} MHz", m_gpuMHz);
+    if (m_readings.gpuMHz > 0)
+      summary += StringUtils::Format(" @ {} MHz", m_readings.gpuMHz);
   }
   return summary;
 }
@@ -650,14 +650,14 @@ void CDebugSystemInfo::Reset()
   m_history = {};
   m_redrawDue = false;
   m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
-  m_clockKHz.clear();
   m_setupJob.Wait();
   m_setupJob.TakeDone();
   m_setupStarted = false;
-  m_setupDone = false;
-  m_setupThermal.reset();
+  m_readJob.Wait();
+  m_readJob.TakeDone();
+  m_readings = {};
+  m_read = {};
   m_thermal.reset();
-  m_thermalHeadroom = -1.0f;
   m_nextHeadroom = {};
   m_pixels = std::vector<uint32_t>();
   m_textures = {};
