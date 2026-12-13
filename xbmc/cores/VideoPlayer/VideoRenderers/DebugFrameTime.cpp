@@ -41,6 +41,10 @@ bool g_inRecord = false;
 FrameRecord g_record;
 std::chrono::nanoseconds g_recordCpuStart{0};
 std::chrono::steady_clock::time_point g_lastBegin;
+std::chrono::steady_clock::time_point g_lastFlip;
+std::chrono::nanoseconds g_lastFlipCpu{0};
+std::chrono::steady_clock::time_point g_processEnd;
+std::chrono::steady_clock::time_point g_frameMoveEnd;
 std::vector<FrameRecord> g_recorded;
 // Frames that are not taken are dropped beyond this, about ten seconds at 60 Hz
 constexpr size_t MAX_RECORDED = 600;
@@ -225,6 +229,7 @@ void KODI::DEBUG_FRAME_TIME::SetRecording(bool recording)
   g_recording = recording;
   g_inRecord = false;
   g_lastBegin = {};
+  g_lastFlip = {};
   if (!recording)
     g_recorded = std::vector<FrameRecord>();
 }
@@ -252,10 +257,24 @@ void KODI::DEBUG_FRAME_TIME::AfterFlip()
     return;
   g_inRecord = false;
   g_record.swap = std::chrono::steady_clock::now() - g_record.begin - g_record.work;
-  g_record.cpu = ThreadCpuTime() - g_recordCpuStart;
+  g_lastFlip = std::chrono::steady_clock::now();
+  g_lastFlipCpu = ThreadCpuTime();
+  g_record.cpu = g_lastFlipCpu - g_recordCpuStart;
   if (g_recorded.size() >= MAX_RECORDED)
     g_recorded.erase(g_recorded.begin());
   g_recorded.push_back(g_record);
+}
+
+void KODI::DEBUG_FRAME_TIME::MarkProcess()
+{
+  if (g_recording)
+    g_processEnd = std::chrono::steady_clock::now();
+}
+
+void KODI::DEBUG_FRAME_TIME::MarkFrameMove()
+{
+  if (g_recording)
+    g_frameMoveEnd = std::chrono::steady_clock::now();
 }
 
 std::vector<FrameRecord> KODI::DEBUG_FRAME_TIME::TakeRecorded()
@@ -279,6 +298,16 @@ void KODI::DEBUG_FRAME_TIME::BeginFrame()
       g_record.interval = g_record.begin - g_lastBegin;
     g_lastBegin = g_record.begin;
     g_recordCpuStart = ThreadCpuTime();
+    // Only if this loop iteration marked both since the last flip, i.e. not after one that
+    // rendered nothing
+    if (g_lastFlip != std::chrono::steady_clock::time_point{} && g_processEnd >= g_lastFlip &&
+        g_frameMoveEnd >= g_processEnd)
+    {
+      g_record.process = g_processEnd - g_lastFlip;
+      g_record.frameMove = g_frameMoveEnd - g_processEnd;
+      g_record.beginRender = g_record.begin - g_frameMoveEnd;
+      g_record.betweenCpu = g_recordCpuStart - g_lastFlipCpu;
+    }
     g_inRecord = true;
   }
   if (!g_enabled.load(std::memory_order_relaxed))

@@ -48,6 +48,12 @@ struct FrameRecord
   //! The render thread's CPU time from begin to after the flip
   std::chrono::nanoseconds cpu{0};
 
+  // Between the previous frame's flip and this frame's begin, 0 if not known
+  std::chrono::nanoseconds process{0}; //!< the application's messages, scripts and slow work
+  std::chrono::nanoseconds frameMove{0}; //!< events, input and the window for external calls
+  std::chrono::nanoseconds beginRender{0}; //!< the render system beginning the frame
+  std::chrono::nanoseconds betweenCpu{0}; //!< the render thread's CPU time in all of that
+
   // Set by the render manager
   std::chrono::nanoseconds video{0}; //!< presenting the video picture
   std::chrono::nanoseconds overlay{0}; //!< the whole debug overlay, gathering included
@@ -94,6 +100,10 @@ void MarkGui();
 void MarkLayer();
 //! Call after the frame was presented
 void AfterFlip();
+//! Call after the application processed its messages, before FrameMove()
+void MarkProcess();
+//! Call after FrameMove(), before the render system begins the frame
+void MarkFrameMove();
 //! The frames recorded since the last call, oldest first
 std::vector<FrameRecord> TakeRecorded();
 //! Count the frames that take longer than this, e.g. a refresh interval
