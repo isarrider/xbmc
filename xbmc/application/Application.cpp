@@ -1537,12 +1537,14 @@ void CApplication::RunIteration()
 
   const auto lastFrameTime = std::chrono::steady_clock::now();
   Process();
+  KODI::DEBUG_FRAME_TIME::MarkProcess();
 
   bool renderGUI = GetComponent<CApplicationPowerHandling>()->GetRenderGUI();
   if (!m_bStop)
   {
     FrameMove(true, renderGUI);
   }
+  KODI::DEBUG_FRAME_TIME::MarkFrameMove();
 
   if (renderGUI && !m_bStop)
   {
