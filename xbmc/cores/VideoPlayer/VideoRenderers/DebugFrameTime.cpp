@@ -49,9 +49,11 @@ std::vector<FrameRecord> g_recorded;
 // Frames that are not taken are dropped beyond this, about ten seconds at 60 Hz
 constexpr size_t MAX_RECORDED = 600;
 std::chrono::steady_clock::time_point g_frameStart;
+std::chrono::nanoseconds g_frameCpuStart{0};
 Stats g_stats;
 std::atomic<float> g_budgetMs{0.0f};
 double g_sumMs = 0.0;
+double g_cpuSumMs = 0.0;
 
 #if defined(TARGET_ANDROID)
 // GL_EXT_disjoint_timer_query, looked up at runtime as not all drivers have it
@@ -315,6 +317,7 @@ void KODI::DEBUG_FRAME_TIME::BeginFrame()
 
   g_inFrame = true;
   g_frameStart = std::chrono::steady_clock::now();
+  g_frameCpuStart = ThreadCpuTime();
 #if defined(TARGET_ANDROID)
   g_gpu.Begin();
 #endif
@@ -336,6 +339,8 @@ void KODI::DEBUG_FRAME_TIME::EndFrame()
           .count();
   ++g_stats.frames;
   g_sumMs += static_cast<double>(ms);
+  g_cpuSumMs +=
+      std::chrono::duration<double, std::milli>(ThreadCpuTime() - g_frameCpuStart).count();
   g_stats.maxMs = std::max(g_stats.maxMs, ms);
   const float budgetMs = g_budgetMs.load(std::memory_order_relaxed);
   if (budgetMs > 0.0f && ms > budgetMs)
@@ -351,7 +356,10 @@ Stats KODI::DEBUG_FRAME_TIME::Take()
 {
   Stats stats = g_stats;
   if (stats.frames > 0)
+  {
     stats.averageMs = static_cast<float>(g_sumMs / stats.frames);
+    stats.cpuMs = static_cast<float>(g_cpuSumMs / stats.frames);
+  }
 #if defined(TARGET_ANDROID)
   if (g_gpu.count > 0)
     stats.gpuMs = static_cast<float>(g_gpu.sumMs / g_gpu.count);
@@ -360,6 +368,7 @@ Stats KODI::DEBUG_FRAME_TIME::Take()
 #endif
   g_stats = {};
   g_sumMs = 0.0;
+  g_cpuSumMs = 0.0;
   return stats;
 }
 

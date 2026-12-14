@@ -54,7 +54,7 @@ public:
   void AddTextLayoutTime(std::chrono::nanoseconds time);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
   std::string GetSystemSummary() const;
-  //! e.g. "3.2 ms, max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
+  //! e.g. "3.2 ms (cpu 2.4), max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
   std::string GetFrameSummary() const;
   //! The overlay's own time per frame on the render thread, i.e. what it adds to the frame times,
   //! empty if not known yet
@@ -84,7 +84,11 @@ private:
     float averageMs;
     float maxMs;
     float gpuMs; //!< negative if not available
-    float busyPercent; //!< share of the second the render thread spent on frames
+    float cpuMs; //!< the part of averageMs the render thread actually ran
+    //! Share of the second the render thread ran for frames. Not the time they took, as that
+    //! includes waiting for a free buffer, which the driver does either while presenting or at the
+    //! start of the next frame, switching between both after a slow frame.
+    float busyPercent;
     float gpuPercent; //!< share of the second the GPU spent on Kodi's frames, negative if unknown
     int overBudget; //!< frames that took longer than the budget
   };
@@ -143,7 +147,7 @@ private:
   std::array<float, 3> m_graphicMaxDrawCpuMs{};
   unsigned int m_graphMaxRectsShown{0};
   size_t m_graphMaxBytesShown{0};
-  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
+  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
   bool m_changed{false};
