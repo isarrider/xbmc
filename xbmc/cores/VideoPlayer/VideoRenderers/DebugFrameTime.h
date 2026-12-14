@@ -23,6 +23,8 @@ struct Stats
 {
   int frames{0};
   float averageMs{0.0f}; //!< render thread time per frame
+  //! The part of it the thread actually ran, without waiting e.g. for a free buffer to draw into
+  float cpuMs{0.0f};
   float maxMs{0.0f};
   int overBudget{0}; //!< frames that took longer than the budget
   float gpuMs{-1.0f}; //!< GPU time per frame, negative if not available

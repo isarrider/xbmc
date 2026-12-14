@@ -356,11 +356,12 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
   KODI::DEBUG_FRAME_TIME::SetBudget(m_budgetMs);
   // Time per frame times the frames drawn in this second gives the share of the second
-  const float busyMs = frames.averageMs * static_cast<float>(frames.frames);
+  const float busyMs = frames.cpuMs * static_cast<float>(frames.frames);
   const float gpuBusyMs = frames.gpuMs * static_cast<float>(frames.frames);
   m_current = {frames.averageMs,
                frames.maxMs,
                frames.gpuMs,
+               frames.cpuMs,
                100.0f * busyMs / elapsedMs,
                frames.gpuMs >= 0.0f ? 100.0f * gpuBusyMs / elapsedMs : -1.0f,
                frames.overBudget};
@@ -477,8 +478,9 @@ std::string CDebugSystemInfo::GetFrameSummary() const
     overBudget += m_history[i].overBudget;
 
   std::string summary = StringUtils::Format(
-      "{}{:.1f}{} ms, max {}{:.1f}{} of {:.1f} ms, {}{} over{} ({} in {} s), {}{:.0f}%{} busy",
-      BudgetAss(m_current.averageMs, m_budgetMs), m_current.averageMs, ASS_RESET,
+      "{}{:.1f}{} ms (cpu {:.1f}), max {}{:.1f}{} of {:.1f} ms, {}{} over{} ({} in {} s), "
+      "{}{:.0f}%{} busy",
+      BudgetAss(m_current.averageMs, m_budgetMs), m_current.averageMs, ASS_RESET, m_current.cpuMs,
       BudgetAss(m_current.maxMs, m_budgetMs), m_current.maxMs, ASS_RESET, m_budgetMs,
       m_current.overBudget > 0 ? ASS_HIGH : ASS_LOW, m_current.overBudget, ASS_RESET, overBudget,
       OVER_BUDGET_SECONDS, BudgetAss(m_current.busyPercent, 100.0f), m_current.busyPercent,
@@ -649,7 +651,7 @@ void CDebugSystemInfo::Reset()
   m_graphicsMs = -1.0f;
   m_history = {};
   m_redrawDue = false;
-  m_current = {0.0f, 0.0f, -1.0f, 0.0f, -1.0f, 0};
+  m_current = {0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0};
   m_setupJob.Wait();
   m_setupJob.TakeDone();
   m_setupStarted = false;
