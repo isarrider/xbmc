@@ -10,6 +10,7 @@
 
 #include "ServiceBroker.h"
 #include "cores/DataCacheCore.h"
+#include "cores/VideoPlayer/VideoRenderers/DebugEvents.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/SettingsComponent.h"
 
@@ -102,6 +103,8 @@ void CProcessInfo::ResetVideoCodecInfo()
   std::unique_lock framesLock(m_videoFramesSection);
   m_videoFrames.clear();
   m_videoFrameCount = 0;
+  // Events from before belong to no packet
+  KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::FRAME_SIZES);
   m_videoFrameSerial++;
 }
 
@@ -315,12 +318,13 @@ int64_t TimeToAudioSlot(double time)
 
 void CProcessInfo::AddVideoFrameSize(uint32_t size, char type, double time)
 {
+  const uint8_t events = KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::FRAME_SIZES);
   std::unique_lock lock(m_videoFramesSection);
 
   if (m_videoFrames.size() < DEBUG_INFO_FRAMES_MAX)
-    m_videoFrames.push_back({size, type, time});
+    m_videoFrames.push_back({size, type, events, time});
   else
-    m_videoFrames[m_videoFrameCount % DEBUG_INFO_FRAMES_MAX] = {size, type, time};
+    m_videoFrames[m_videoFrameCount % DEBUG_INFO_FRAMES_MAX] = {size, type, events, time};
 
   m_videoFrameCount++;
   m_videoFrameSerial++;

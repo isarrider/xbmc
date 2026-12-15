@@ -8,6 +8,7 @@
 
 #include "DebugFrameGraph.h"
 
+#include "DebugEvents.h"
 #include "DebugFrameTime.h"
 #include "ServiceBroker.h"
 #include "guilib/GUITexture.h"
@@ -279,6 +280,12 @@ std::string CDebugFrameGraph::BuildLegend() const
     audio = StringUtils::Format(", {{\\c&HD56AFF&}}audio {:.1f} Mb/s (0-{:g} Mb/s){{\\c}}",
                                 static_cast<double>(*latest), scaleMax);
   }
+
+  uint8_t events = 0;
+  for (size_t i = frames.size() - shown; i < frames.size(); ++i)
+    events |= frames[i].events;
+  if (events)
+    audio += ", " + KODI::DEBUG_EVENTS::Key(events);
 
   std::string strongestRate;
   if (const auto strongest = FindStrongest())
@@ -792,6 +799,13 @@ void CDebugFrameGraph::Draw(
     const int y = toY(size);
     for (int x = x1; x <= x2; ++x)
       put(x, y, COLOR_GRID);
+  }
+
+  // Events behind everything else, at the first packet after them
+  for (const size_t i : indices)
+  {
+    if (frames[i].events)
+      vline(toX(i), 0, h - 1, KODI::DEBUG_EVENTS::Color(frames[i].events));
   }
 
   // Draw the frequent small frames first so I-frames stay visible on top

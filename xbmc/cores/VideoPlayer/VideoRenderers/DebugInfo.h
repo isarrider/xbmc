@@ -52,6 +52,7 @@ struct DEBUG_INFO_FRAME
 {
   uint32_t size;
   char type; //!< 'I', 'P', 'B', or 0 if unknown
+  uint8_t events; //!< KODI::DEBUG_EVENTS raised since the previous packet
   double time; //!< decode time stamp in seconds, NAN if unknown
 };
 

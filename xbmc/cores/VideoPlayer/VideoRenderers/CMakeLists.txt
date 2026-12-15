@@ -29,6 +29,7 @@ set(HEADERS BaseRenderer.h
             DebugCadence.h
             DebugCoreUsage.h
             DebugDrawThread.h
+            DebugEvents.h
             DebugFrameTime.h
             DebugFrameGraph.h
             DebugHdrInfo.h
