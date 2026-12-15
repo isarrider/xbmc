@@ -3004,7 +3004,7 @@
             <dependency type="enable" setting="playerdebug.framesizegraph">true</dependency>
           </dependencies>
           <constraints>
-            <minimum>10</minimum>
+            <minimum label="39787">0</minimum>
             <step>5</step>
             <maximum>90</maximum>
           </constraints>

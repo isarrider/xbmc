@@ -46,6 +46,8 @@ public:
 
   //! The packets to draw next
   void SetFrames(const DEBUG_INFO_FRAMES& frames);
+  //! How far down the text reaches, as a share of the view's height, for fitting below it
+  void SetTextBottom(float bottom) { m_textBottom = bottom; }
   //! The Frame sizes line for the packets drawn last, so it follows the graph
   std::string GetLegend() const { return m_legend; }
   //! Returns whether parts of the graph were uploaded. Without update, new packets wait for a later
@@ -141,6 +143,11 @@ private:
   bool m_logScale{true};
   bool m_sweep{true};
   int m_heightPercent{35};
+  //! m_heightPercent's value for filling the space below the text
+  static constexpr int HEIGHT_FIT = 0;
+  static constexpr float FIT_GAP = 0.01f; //!< of the view's height
+  static constexpr int FIT_MIN_PERCENT = 10; //!< e.g. when the text is at the bottom
+  float m_textBottom{0.0f};
   int m_audioMode{0}; //!< 0 off, 1 overlay, 2 band
   bool m_redrawAll{true};
 

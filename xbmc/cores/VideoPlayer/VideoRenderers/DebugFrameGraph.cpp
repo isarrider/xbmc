@@ -357,8 +357,18 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   const unsigned int width =
       std::min({static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX,
                 maxWidth});
-  const unsigned int height = std::max(
+  unsigned int height = std::max(
       static_cast<unsigned int>(view.Height() * static_cast<float>(m_heightPercent) / 100), 1u);
+  if (m_heightPercent == HEIGHT_FIT)
+  {
+    // From a small gap below the text down. The top is rounded, so the text's lowest row moving
+    // by a few pixels between lines with and without descenders doesn't create the graph anew.
+    constexpr float ROUND = 16.0f;
+    const float top =
+        std::ceil((view.Height() * m_textBottom + view.Height() * FIT_GAP) / ROUND) * ROUND;
+    height = static_cast<unsigned int>(
+        std::max(view.Height() - top, view.Height() * static_cast<float>(FIT_MIN_PERCENT) / 100));
+  }
 
   if (width != m_width || height != m_height || m_buffers[0].tiles.empty())
   {

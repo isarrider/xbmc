@@ -25748,7 +25748,7 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#39764"
-msgid "Height of the frame size graph in percent of the video height."
+msgid "Height of the frame size graph in percent of the video height, or Fit below the text to fill the space below the debug text."
 msgstr ""
 
 #: system/settings/settings.xml
@@ -25880,6 +25880,12 @@ msgstr ""
 #: system/settings/settings.xml
 msgctxt "#39786"
 msgid "HDR"
+msgstr ""
+
+#. Value of setting #39763 that fills the space below the debug text with the frame size graph
+#: system/settings/settings.xml
+msgctxt "#39787"
+msgid "Fit below the text"
 msgstr ""
 
 #. List formatting: pattern used to join a list of exactly two items, e.g. "A and B"
