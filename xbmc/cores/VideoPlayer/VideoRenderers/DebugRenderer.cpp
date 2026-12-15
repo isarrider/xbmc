@@ -283,6 +283,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       {"system", 5, {}, false},
       {"frames", 6, {}, false},
       {"cadence", 13, info.cadence.empty() ? "" : "Cadence: " + info.cadence, false},
+      {"decoder", 14, info.decoder.empty() ? "" : "Decoder: " + info.decoder, false},
       {"overlay", 10, {}, false},
       {"background", 11, {}, false},
       {"threads", 7, {}, false},
@@ -348,7 +349,8 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
                       "overlay=" + m_systemInfo.GetOverlaySummary(),
                       "background=" + m_systemInfo.GetBackgroundSummary(),
                       "threads=" + m_threadUsage.GetSummary(10),
-                      "cadence=" + info.cadence};
+                      "cadence=" + info.cadence,
+                      "decoder=" + info.decoder};
     for (std::string& value : m_recordValues)
       value = StripAss(value);
   }

@@ -102,6 +102,8 @@ public:
   //! \brief Live content geometry state for the debug overlay; empty when a player does not
   //! sample.
   virtual std::string GetContentGeometryInfo() { return {}; }
+  //! The decoder, its threads and the time spent in it per picture, for the debug overlay
+  virtual std::string GetDecoderInfo() { return {}; }
 };
 
 class CDVDAudioCodec;

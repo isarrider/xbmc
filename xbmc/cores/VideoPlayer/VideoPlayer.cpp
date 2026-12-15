@@ -6557,6 +6557,8 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
   if (!m_HasVideo)
     return;
 
+  info.decoder = m_VideoPlayerVideo->GetDecoderInfo();
+
   const auto geometry =
       CServiceBroker::GetAppComponents().GetComponent<CApplicationContentGeometry>()->Get();
   info.contentGeometry = StringUtils::Format(

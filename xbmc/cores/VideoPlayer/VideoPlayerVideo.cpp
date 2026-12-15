@@ -237,6 +237,16 @@ void CVideoPlayerVideo::OpenStream(CDVDStreamInfo& hint, std::unique_ptr<CDVDVid
 
   m_pVideoCodec = std::move(codec);
   m_hints = hint;
+  m_decodeSecondStart = std::chrono::steady_clock::now();
+  m_decodeSum = {};
+  m_decodePicture = {};
+  m_decodeMax = {};
+  m_decodePictures = 0;
+  {
+    std::unique_lock lock(m_decodeInfoSection);
+    m_decodeMs = -1.0f;
+    m_decodeThreads = 0;
+  }
   OpenFrameTypeParser(hint);
   m_stalled = m_messageQueue.GetPacketCount(CDVDMsg::DEMUXER_PACKET) == 0;
   m_rewindStalled = false;
@@ -734,7 +744,10 @@ void CVideoPlayerVideo::Process()
         codecControl |= DVD_CODEC_CTRL_ROTATE;
       m_pVideoCodec->SetCodecControl(codecControl);
 
-      if (m_pVideoCodec->AddData(*pPacket))
+      const auto decodeStart = std::chrono::steady_clock::now();
+      const bool added = m_pVideoCodec->AddData(*pPacket);
+      AddDecodeTime(std::chrono::steady_clock::now() - decodeStart, false);
+      if (added)
       {
         // buffer packets so we can recover should decoder flush for some reason
         if (m_pVideoCodec->GetConvergeCount() > 0)
@@ -791,7 +804,10 @@ void CVideoPlayerVideo::UpdatePlayerInfo()
 
 bool CVideoPlayerVideo::ProcessDecoderOutput(double &frametime, double &pts)
 {
+  const auto decodeStart = std::chrono::steady_clock::now();
   CDVDVideoCodec::VCReturn decoderState = m_pVideoCodec->GetPicture(&m_picture);
+  AddDecodeTime(std::chrono::steady_clock::now() - decodeStart,
+                decoderState == CDVDVideoCodec::VC_PICTURE);
 
   if (decoderState == CDVDVideoCodec::VC_BUFFER)
   {
@@ -1186,6 +1202,66 @@ std::string CVideoPlayerVideo::GetPlayerInfo()
     s << ", pc:none";
 
   return s.str();
+}
+
+void CVideoPlayerVideo::AddDecodeTime(std::chrono::nanoseconds time, bool picture)
+{
+  m_decodeSum += time;
+  m_decodePicture += time;
+  if (picture)
+  {
+    m_decodeMax = std::max(m_decodeMax, m_decodePicture);
+    m_decodePicture = {};
+    ++m_decodePictures;
+  }
+
+  const auto now = std::chrono::steady_clock::now();
+  if (now - m_decodeSecondStart < std::chrono::seconds(1))
+    return;
+  // A second without pictures, e.g. while paused, keeps the last values
+  if (m_decodePictures > 0)
+  {
+    std::unique_lock lock(m_decodeInfoSection);
+    m_decodeMs = std::chrono::duration<float, std::milli>(m_decodeSum).count() / m_decodePictures;
+    m_decodeMaxMs = std::chrono::duration<float, std::milli>(m_decodeMax).count();
+    // Read here, as FFmpeg can fall back from hardware decoding to threads after opening
+    m_decodeThreads = m_pVideoCodec ? m_pVideoCodec->GetDecoderThreads() : 0;
+  }
+  m_decodeSecondStart = now;
+  m_decodeSum = {};
+  m_decodeMax = {};
+  m_decodePictures = 0;
+}
+
+std::string CVideoPlayerVideo::GetDecoderInfo()
+{
+  float decodeMs;
+  float decodeMaxMs;
+  int threads;
+  {
+    std::unique_lock lock(m_decodeInfoSection);
+    decodeMs = m_decodeMs;
+    decodeMaxMs = m_decodeMaxMs;
+    threads = m_decodeThreads;
+  }
+  const std::string name = m_processInfo.GetVideoDecoderName();
+  if (name.empty())
+    return {};
+
+  std::string info = name + (m_processInfo.IsVideoHwDecoder() ? " (hw" : " (sw");
+  if (threads > 1)
+    info += StringUtils::Format(", {} threads", threads);
+  info += ")";
+  if (decodeMs >= 0.0f)
+  {
+    // The decoder must keep up with a picture per frame duration
+    const float frameMs = m_fFrameRate > 0.0 ? static_cast<float>(1000.0 / m_fFrameRate) : 0.0f;
+    info += StringUtils::Format(" · {:.1f} ms/frame, max {:.1f}", decodeMs, decodeMaxMs);
+    if (frameMs > 0.0f)
+      info += StringUtils::Format(" of {:.1f}", frameMs);
+  }
+  info += StringUtils::Format(" · dropped {}", m_iDroppedFrames);
+  return info;
 }
 
 int CVideoPlayerVideo::GetVideoBitrate()
