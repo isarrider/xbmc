@@ -95,7 +95,7 @@ What the probe found Kodi is allowed to read, as a base for further debug lines:
 | Frames & GPU | Frame time graphic | off |
 | Frame size graph | Frame size graph | off |
 | Frame size graph | Scale: logarithmic, linear / Mode: sweep, scroll | logarithmic / sweep |
-| Frame size graph | Height: 10–90 % of the video height, or Fit below the text | 35 % |
+| Frame size graph | Height: 5–90 % of the video height, or Fit below the text | 35 % |
 | Frame size graph | Frame types (colour I, P and B frames) | off |
 | Frame size graph | Audio bitrate: off, overlay, band | off |
 | Recording | Record to file | off |
