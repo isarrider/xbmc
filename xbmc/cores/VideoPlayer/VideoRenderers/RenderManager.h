@@ -9,6 +9,7 @@
 #pragma once
 
 #include "DVDClock.h"
+#include "DebugCadence.h"
 #include "DebugRecorder.h"
 #include "DebugRenderer.h"
 #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h"
@@ -268,6 +269,7 @@ protected:
   //! e.g. "gui=fullscreenvideo dialog=seekbar", the active window and topmost dialogs
   static std::string RecordedWindows();
   CDebugRecorder m_debugRecorder;
+  CDebugCadence m_debugCadence;
   XbmcThreads::EndTime<> m_recordSecondTimer;
   std::string m_recordSettings; //!< the settings as last recorded
   bool m_recordNewPicture{false}; //!< a new picture was picked since the last recorded frame
