@@ -15,6 +15,7 @@
 #include "ServiceBroker.h"
 #include "cores/VideoPlayer/Interface/DemuxPacket.h"
 #include "cores/VideoPlayer/Interface/TimingConstants.h"
+#include "cores/VideoPlayer/VideoRenderers/DebugHdrInfo.h"
 #include "settings/AdvancedSettings.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
@@ -242,10 +243,18 @@ void CVideoPlayerVideo::OpenStream(CDVDStreamInfo& hint, std::unique_ptr<CDVDVid
   m_decodePicture = {};
   m_decodeMax = {};
   m_decodePictures = 0;
+  // The decoder sets its name when it opens, so it says how the HDR is shown
+  std::string hdrInfo =
+      m_pVideoCodec
+          ? KODI::DEBUG_HDR::Describe(hint, m_processInfo.GetVideoDecoderName(),
+                                      m_processInfo.IsVideoHwDecoder(),
+                                      CServiceBroker::GetWinSystem()->GetDisplayHDRCapabilities())
+          : std::string();
   {
     std::unique_lock lock(m_decodeInfoSection);
     m_decodeMs = -1.0f;
     m_decodeThreads = 0;
+    m_hdrInfo = std::move(hdrInfo);
   }
   OpenFrameTypeParser(hint);
   m_stalled = m_messageQueue.GetPacketCount(CDVDMsg::DEMUXER_PACKET) == 0;
@@ -1262,6 +1271,12 @@ std::string CVideoPlayerVideo::GetDecoderInfo()
   }
   info += StringUtils::Format(" · dropped {}", m_iDroppedFrames);
   return info;
+}
+
+std::string CVideoPlayerVideo::GetHdrInfo()
+{
+  std::unique_lock lock(m_decodeInfoSection);
+  return m_hdrInfo;
 }
 
 int CVideoPlayerVideo::GetVideoBitrate()

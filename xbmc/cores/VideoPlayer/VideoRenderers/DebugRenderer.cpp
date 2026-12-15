@@ -289,6 +289,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       {"threads", 7, {}, false},
       {"vsync", 8, info.vsync, true},
       {"geometry", 9, info.contentGeometry, false},
+      {"hdr", 15, info.hdr.empty() ? "" : "HDR: " + info.hdr, false},
       {"renderer", 12, info.renderer, false}};
   const auto set = [&lines](std::string_view name, std::string text)
   { std::ranges::find(lines, name, &Line::name)->text = std::move(text); };
@@ -350,9 +351,14 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
                       "background=" + m_systemInfo.GetBackgroundSummary(),
                       "threads=" + m_threadUsage.GetSummary(10),
                       "cadence=" + info.cadence,
-                      "decoder=" + info.decoder};
+                      "decoder=" + info.decoder,
+                      "hdr=" + info.hdr};
     for (std::string& value : m_recordValues)
+    {
       value = StripAss(value);
+      // A row per second, so lines that are several on screen stay in one
+      StringUtils::Replace(value, "\n", " | ");
+    }
   }
 
   std::vector<Line*> shown;

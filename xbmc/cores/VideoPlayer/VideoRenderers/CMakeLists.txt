@@ -10,6 +10,7 @@ set(SOURCES BaseRenderer.cpp
             DebugDrawThread.cpp
             DebugFrameTime.cpp
             DebugFrameGraph.cpp
+            DebugHdrInfo.cpp
             DebugProbe.cpp
             DebugRecorder.cpp
             DebugRenderer.cpp
@@ -30,6 +31,7 @@ set(HEADERS BaseRenderer.h
             DebugDrawThread.h
             DebugFrameTime.h
             DebugFrameGraph.h
+            DebugHdrInfo.h
             DebugProbe.h
             DebugRecorder.h
             DebugRenderer.h
