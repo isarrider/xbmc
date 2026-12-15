@@ -21,7 +21,7 @@ enum Event : uint8_t
   SEEK = 1,
   DIALOG = 2, //!< a dialog was opened, e.g. the OSD or the seek bar
   REFRESH = 4, //!< the refresh rate changed
-  CACHE_EMPTY = 8, //!< the player ran dry and started buffering
+  BUFFERING = 8, //!< the player ran dry during playback and started buffering again
 };
 
 //! Each graph takes the events on its own
@@ -49,7 +49,7 @@ inline uint8_t Take(Graph graph)
 //! The graphs' colour of the most important of the events, as 0xAARRGGBB
 inline uint32_t Color(uint8_t events)
 {
-  if (events & CACHE_EMPTY)
+  if (events & BUFFERING)
     return 0xFFE5484D; // red
   if (events & REFRESH)
     return 0xFF4DE1FF; // cyan
@@ -70,8 +70,8 @@ inline std::string Key(uint8_t events)
     add("4DE1FF", "dialog");
   if (events & REFRESH)
     add("FFE14D", "refresh");
-  if (events & CACHE_EMPTY)
-    add("4D48E5", "cache empty");
+  if (events & BUFFERING)
+    add("4D48E5", "buffering");
   return key;
 }
 } // namespace KODI::DEBUG_EVENTS
