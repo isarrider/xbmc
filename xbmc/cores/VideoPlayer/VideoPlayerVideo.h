@@ -83,6 +83,7 @@ public:
   void SetSpeed(int iSpeed) override;
   std::string GetContentGeometryInfo() override { return m_liveGeometry.GetDebugInfo(); }
   std::string GetDecoderInfo() override;
+  std::string GetHdrInfo() override;
 
   // classes
   CDVDOverlayContainer* m_pOverlayContainer;
@@ -135,6 +136,7 @@ protected:
   float m_decodeMs{-1.0f}; //!< per picture, negative before the first second
   float m_decodeMaxMs{0.0f};
   int m_decodeThreads{0};
+  std::string m_hdrInfo; //!< described when the stream is opened
   int m_iDroppedRequest;
 
   double m_fFrameRate;       //framerate of the video currently playing
