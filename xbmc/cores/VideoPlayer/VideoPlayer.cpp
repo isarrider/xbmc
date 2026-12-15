@@ -40,6 +40,7 @@
 #include "cores/FFmpeg.h"
 #include "cores/VideoPlayer/Interface/InputStreamConstants.h"
 #include "cores/VideoPlayer/Process/ProcessInfo.h"
+#include "cores/VideoPlayer/VideoRenderers/DebugEvents.h"
 #include "cores/VideoPlayer/VideoRenderers/DebugInfo.h"
 #include "cores/VideoPlayer/VideoRenderers/RenderManager.h"
 #include "guilib/GUIComponent.h"
@@ -2388,6 +2389,7 @@ void CVideoPlayer::HandlePlaySpeed()
             CLog::Log(LOGDEBUG, "Stream stalled, start buffering. Audio: {} - Video: {}",
                       m_VideoPlayerAudio->GetLevel(), m_processInfo->GetLevelVQ());
 
+            KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::CACHE_EMPTY);
             if (m_VideoPlayerAudio->AcceptsData() && m_VideoPlayerVideo->AcceptsData())
               SetCaching(CACHESTATE_FULL);
             else
@@ -2400,6 +2402,7 @@ void CVideoPlayer::HandlePlaySpeed()
           if (m_VideoPlayerAudio->GetLevel() <= 50 &&
               m_processInfo->GetLevelVQ() <= 50)
           {
+            KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::CACHE_EMPTY);
             SetCaching(CACHESTATE_FULL);
           }
           else if (m_CurrentAudio.id >= 0 && m_CurrentAudio.inited &&
@@ -3299,6 +3302,7 @@ void CVideoPlayer::HandleMessages()
         m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK) == 0 &&
         m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK_CHAPTER) == 0)
     {
+      KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
       CDVDMsgPlayerSeek& msg(*std::static_pointer_cast<CDVDMsgPlayerSeek>(pMsg));
 
       if (!m_State.canseek)
@@ -3431,6 +3435,7 @@ void CVideoPlayer::HandleMessages()
              m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK) == 0 &&
              m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK_CHAPTER) == 0)
     {
+      KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
       m_processInfo->SeekFinished(0);
       SetCaching(CACHESTATE_FLUSH);
 

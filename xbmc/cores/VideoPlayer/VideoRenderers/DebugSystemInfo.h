@@ -92,6 +92,7 @@ private:
     float gpuPercent; //!< share of the second the GPU spent on Kodi's frames, negative if unknown
     int overBudget; //!< frames that took longer than the budget
     int late; //!< frames that missed a refresh
+    uint8_t events; //!< KODI::DEBUG_EVENTS in this second
   };
 
   void ReadClusters();
@@ -148,7 +149,7 @@ private:
   std::array<float, 3> m_graphicMaxDrawCpuMs{};
   unsigned int m_graphMaxRectsShown{0};
   size_t m_graphMaxBytesShown{0};
-  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0, 0};
+  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0, 0, 0};
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
   // Since the overlay was shown, for the rate per minute

@@ -8,6 +8,7 @@
 
 #include "DebugSystemInfo.h"
 
+#include "DebugEvents.h"
 #include "DebugFrameTime.h"
 #include "ServiceBroker.h"
 #include "guilib/GUITexture.h"
@@ -301,6 +302,7 @@ void CDebugSystemInfo::Update(bool timeFrames)
     m_lateSeconds = 0.0f;
     // Drop the frames timed before the overlay was hidden
     KODI::DEBUG_FRAME_TIME::Take();
+    KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::FRAME_TIMES);
     m_overlaySum = {};
     m_graphicsSum = {};
     m_overlayMax = {};
@@ -355,7 +357,10 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_graphMaxBytes = 0;
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
-  m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
+  const float budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
+  if (m_budgetMs > 0.0f && budgetMs != m_budgetMs)
+    KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::REFRESH);
+  m_budgetMs = budgetMs;
   KODI::DEBUG_FRAME_TIME::SetBudget(m_budgetMs);
   // Time per frame times the frames drawn in this second gives the share of the second
   const float busyMs = frames.cpuMs * static_cast<float>(frames.frames);
@@ -367,7 +372,8 @@ void CDebugSystemInfo::Update(bool timeFrames)
                100.0f * busyMs / elapsedMs,
                frames.gpuMs >= 0.0f ? 100.0f * gpuBusyMs / elapsedMs : -1.0f,
                frames.overBudget,
-               frames.late};
+               frames.late,
+               KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::FRAME_TIMES)};
   m_lateTotal += frames.late;
   m_lateSeconds += elapsedMs / 1000.0f;
   if (frames.frames > 0)
@@ -659,7 +665,7 @@ void CDebugSystemInfo::Reset()
   m_lateTotal = 0;
   m_lateSeconds = 0.0f;
   m_redrawDue = false;
-  m_current = {0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0, 0};
+  m_current = {0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0, 0, 0};
   m_setupJob.Wait();
   m_setupJob.TakeDone();
   m_setupStarted = false;
@@ -815,6 +821,17 @@ void CDebugSystemInfo::Draw(float scale)
     }
     else
       prevGpuY = -1;
+  }
+
+  // Events as lines through the second they happened in
+  for (size_t i = 0; i < m_drawHistory.size(); ++i)
+  {
+    if (m_drawHistory[i].events)
+    {
+      const int x = plotX + sampleX(i);
+      fill(x, top, x + std::max(1, px(2.0f)), bottom,
+           KODI::DEBUG_EVENTS::Color(m_drawHistory[i].events));
+    }
   }
 
   dashedLine(plotX, plotX + plotWidth, toY(m_drawBudgetMs, top));
