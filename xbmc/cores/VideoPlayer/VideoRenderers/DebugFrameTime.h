@@ -27,6 +27,8 @@ struct Stats
   float cpuMs{0.0f};
   float maxMs{0.0f};
   int overBudget{0}; //!< frames that took longer than the budget
+  //! Frames that began over 1.5 budgets after the previous one, so a refresh showed no new frame
+  int late{0};
   float gpuMs{-1.0f}; //!< GPU time per frame, negative if not available
 };
 
