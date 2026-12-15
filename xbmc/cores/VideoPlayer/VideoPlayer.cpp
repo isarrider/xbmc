@@ -2389,7 +2389,9 @@ void CVideoPlayer::HandlePlaySpeed()
             CLog::Log(LOGDEBUG, "Stream stalled, start buffering. Audio: {} - Video: {}",
                       m_VideoPlayerAudio->GetLevel(), m_processInfo->GetLevelVQ());
 
-            KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::CACHE_EMPTY);
+            // Not within 5 s of caching, when Kodi often buffers once more after starting or seeking
+            if (m_cachingTimer.IsTimePast())
+              KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::BUFFERING);
             if (m_VideoPlayerAudio->AcceptsData() && m_VideoPlayerVideo->AcceptsData())
               SetCaching(CACHESTATE_FULL);
             else
@@ -2402,7 +2404,8 @@ void CVideoPlayer::HandlePlaySpeed()
           if (m_VideoPlayerAudio->GetLevel() <= 50 &&
               m_processInfo->GetLevelVQ() <= 50)
           {
-            KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::CACHE_EMPTY);
+            if (m_cachingTimer.IsTimePast())
+              KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::BUFFERING);
             SetCaching(CACHESTATE_FULL);
           }
           else if (m_CurrentAudio.id >= 0 && m_CurrentAudio.inited &&
