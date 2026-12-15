@@ -102,7 +102,7 @@ public:
   //! \brief Live content geometry state for the debug overlay; empty when a player does not
   //! sample.
   virtual std::string GetContentGeometryInfo() { return {}; }
-  //! The decoder, its threads and the time spent in it per picture, for the debug overlay
+  //! The decoder, its threads and the time waited for it per picture, for the debug overlay
   virtual std::string GetDecoderInfo() { return {}; }
   //! The stream's HDR format and where its HDR goes, for the debug overlay
   virtual std::string GetHdrInfo() { return {}; }

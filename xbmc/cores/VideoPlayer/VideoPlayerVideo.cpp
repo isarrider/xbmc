@@ -1263,10 +1263,13 @@ std::string CVideoPlayerVideo::GetDecoderInfo()
   info += ")";
   if (decodeMs >= 0.0f)
   {
-    // The decoder must keep up with a picture per frame duration
+    // How long the video player waited in the decoder, not its decoding time: FFmpeg decodes on
+    // threads of its own and only makes the player wait when it falls behind, which a wait near
+    // the frame duration shows. Hardware decoders also wait for their output there while the
+    // render queue is full, so for them the frame duration says nothing.
+    info += StringUtils::Format(" · waits {:.1f} ms/frame, max {:.1f}", decodeMs, decodeMaxMs);
     const float frameMs = m_fFrameRate > 0.0 ? static_cast<float>(1000.0 / m_fFrameRate) : 0.0f;
-    info += StringUtils::Format(" · {:.1f} ms/frame, max {:.1f}", decodeMs, decodeMaxMs);
-    if (frameMs > 0.0f)
+    if (frameMs > 0.0f && !m_processInfo.IsVideoHwDecoder())
       info += StringUtils::Format(" of {:.1f}", frameMs);
   }
   info += StringUtils::Format(" · dropped {}", m_iDroppedFrames);

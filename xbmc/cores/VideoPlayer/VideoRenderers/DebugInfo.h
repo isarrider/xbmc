@@ -20,7 +20,7 @@ struct DEBUG_INFO_PLAYER
   std::string vsync;
   std::string contentGeometry; //!< served rect, source and live gate state; empty without video
   std::string cadence; //!< refreshes per picture against the expected pattern, empty if unknown
-  std::string decoder; //!< the video decoder and its time per picture, empty without video
+  std::string decoder; //!< the video decoder and the wait for it per picture, empty without video
   std::string hdr; //!< the HDR format and where it goes, two lines, empty without video
   //! The Video Debug Info's lines, separated by newlines, only filled when its line is shown
   std::string renderer;
