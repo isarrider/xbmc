@@ -19,6 +19,7 @@ struct DEBUG_INFO_PLAYER
   std::string player;
   std::string vsync;
   std::string contentGeometry; //!< served rect, source and live gate state; empty without video
+  std::string cadence; //!< refreshes per picture against the expected pattern, empty if unknown
   //! The Video Debug Info's lines, separated by newlines, only filled when its line is shown
   std::string renderer;
   // For the debug recorder

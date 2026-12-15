@@ -274,19 +274,21 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
     std::string text;
     bool always;
   };
-  std::vector<Line> lines = {{"audio", 0, info.audio, true},
-                             {"video", 1, info.video, true},
-                             {"player", 2, info.player, true},
-                             {"framesizes", 3, {}, false},
-                             {"cores", 4, {}, false},
-                             {"system", 5, {}, false},
-                             {"frames", 6, {}, false},
-                             {"overlay", 10, {}, false},
-                             {"background", 11, {}, false},
-                             {"threads", 7, {}, false},
-                             {"vsync", 8, info.vsync, true},
-                             {"geometry", 9, info.contentGeometry, false},
-                             {"renderer", 12, info.renderer, false}};
+  std::vector<Line> lines = {
+      {"audio", 0, info.audio, true},
+      {"video", 1, info.video, true},
+      {"player", 2, info.player, true},
+      {"framesizes", 3, {}, false},
+      {"cores", 4, {}, false},
+      {"system", 5, {}, false},
+      {"frames", 6, {}, false},
+      {"cadence", 13, info.cadence.empty() ? "" : "Cadence: " + info.cadence, false},
+      {"overlay", 10, {}, false},
+      {"background", 11, {}, false},
+      {"threads", 7, {}, false},
+      {"vsync", 8, info.vsync, true},
+      {"geometry", 9, info.contentGeometry, false},
+      {"renderer", 12, info.renderer, false}};
   const auto set = [&lines](std::string_view name, std::string text)
   { std::ranges::find(lines, name, &Line::name)->text = std::move(text); };
 
@@ -345,7 +347,8 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
                       "frames=" + m_systemInfo.GetFrameSummary(),
                       "overlay=" + m_systemInfo.GetOverlaySummary(),
                       "background=" + m_systemInfo.GetBackgroundSummary(),
-                      "threads=" + m_threadUsage.GetSummary(10)};
+                      "threads=" + m_threadUsage.GetSummary(10),
+                      "cadence=" + info.cadence};
     for (std::string& value : m_recordValues)
       value = StripAss(value);
   }

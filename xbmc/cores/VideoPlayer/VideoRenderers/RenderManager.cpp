@@ -387,6 +387,8 @@ void CRenderManager::FrameMove()
     {
       m_presentstep = PRESENT_FRAME;
       m_recordNewPicture = true;
+      if (m_renderDebug)
+        m_debugCadence.NewPicture(m_fps, CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS());
       m_presentevent.notifyAll();
     }
 
@@ -824,6 +826,9 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
             info.vsync += StringUtils::Format("VSync: refresh:{:.3f} missed:{} speed:{:.3f}%",
                                               refreshrate, missedvblanks, clockspeed * 100);
           }
+
+          // Fed in FrameMove(), which runs on the render thread too
+          info.cadence = m_debugCadence.GetSummary();
 
           timePart(&FrameRecord::gatherPlayer);
 
