@@ -58,6 +58,7 @@ struct CDebugRenderer::TextImages
   ASS_Image* First() { return images.empty() ? nullptr : images.data(); }
 #endif
   KODI::SUBTITLES::STYLE::renderOpts opts{};
+  int bottom{0}; //!< the text's lowest row, in the frame it was laid out for
   bool changed{false}; //!< whether libass reported a change since the last layout handed over
   std::chrono::nanoseconds time{0};
 };
@@ -146,6 +147,11 @@ private:
       // Only this thread lays out the debug text, so the images stay valid until they are prepared
       ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
       auto result = std::make_unique<TextImages>();
+      for (const ASS_Image* image = images; image; image = image->next)
+      {
+        if ((image->color & 0xFF) != 0xFF && image->w > 0 && image->h > 0)
+          result->bottom = std::max(result->bottom, image->dst_y + image->h);
+      }
 #if defined(HAS_GLES)
       if (!OVERLAY::convert_quad_pages(images, result->pages, job->maxTextureSize))
         result->pages.clear();
@@ -528,6 +534,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
     if (m_showFrameGraph)
     {
       const auto start = std::chrono::steady_clock::now();
+      m_frameGraph.SetTextBottom(m_overlayRenderer.TextBottom());
       redrawn = m_frameGraph.Render(view, !layout.redrawn) || redrawn;
       m_graphTime = std::chrono::steady_clock::now() - start;
       m_graphDraw = m_frameGraph.DrawTime();
@@ -619,6 +626,9 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     else if (m_ready)
     {
       m_textWaited = 0;
+      m_textBottom = m_ready->Empty() || rOpts.frameHeight <= 0.0f
+                         ? 0.0f
+                         : static_cast<float>(m_ready->bottom) / rOpts.frameHeight;
       if (m_ready->Empty())
         m_text.reset();
       else if (m_ready->changed || !m_text)
@@ -654,6 +664,7 @@ void CDebugRenderer::CRenderer::ResetText()
   m_adapter.reset();
   m_pendingLines.clear();
   m_textChanged = true;
+  m_textBottom = 0.0f;
 }
 
 std::optional<std::chrono::nanoseconds> CDebugRenderer::CRenderer::TakeLayoutTime()
