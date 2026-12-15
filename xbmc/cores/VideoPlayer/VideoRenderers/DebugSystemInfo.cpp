@@ -297,6 +297,8 @@ void CDebugSystemInfo::Update(bool timeFrames)
   if (now - m_lastSample > MAX_SAMPLE_GAP)
   {
     m_history.clear();
+    m_lateTotal = 0;
+    m_lateSeconds = 0.0f;
     // Drop the frames timed before the overlay was hidden
     KODI::DEBUG_FRAME_TIME::Take();
     m_overlaySum = {};
@@ -364,7 +366,10 @@ void CDebugSystemInfo::Update(bool timeFrames)
                frames.cpuMs,
                100.0f * busyMs / elapsedMs,
                frames.gpuMs >= 0.0f ? 100.0f * gpuBusyMs / elapsedMs : -1.0f,
-               frames.overBudget};
+               frames.overBudget,
+               frames.late};
+  m_lateTotal += frames.late;
+  m_lateSeconds += elapsedMs / 1000.0f;
   if (frames.frames > 0)
   {
     m_history.push_back(m_current);
@@ -479,12 +484,13 @@ std::string CDebugSystemInfo::GetFrameSummary() const
 
   std::string summary = StringUtils::Format(
       "{}{:.1f}{} ms (cpu {:.1f}), max {}{:.1f}{} of {:.1f} ms, {}{} over{} ({} in {} s), "
-      "{}{:.0f}%{} busy",
+      "{}{:.0f}%{} busy, {}late {}{} ({:.1f}/min)",
       BudgetAss(m_current.averageMs, m_budgetMs), m_current.averageMs, ASS_RESET, m_current.cpuMs,
       BudgetAss(m_current.maxMs, m_budgetMs), m_current.maxMs, ASS_RESET, m_budgetMs,
       m_current.overBudget > 0 ? ASS_HIGH : ASS_LOW, m_current.overBudget, ASS_RESET, overBudget,
       OVER_BUDGET_SECONDS, BudgetAss(m_current.busyPercent, 100.0f), m_current.busyPercent,
-      ASS_RESET);
+      ASS_RESET, m_current.late > 0 ? ASS_HIGH : ASS_LOW, m_lateTotal, ASS_RESET,
+      m_lateSeconds > 0.0f ? 60.0f * static_cast<float>(m_lateTotal) / m_lateSeconds : 0.0f);
   if (m_current.gpuMs >= 0.0f || m_readings.gpuMHz > 0)
   {
     summary += "  GPU";
@@ -650,8 +656,10 @@ void CDebugSystemInfo::Reset()
   m_overlayMs = -1.0f;
   m_graphicsMs = -1.0f;
   m_history = {};
+  m_lateTotal = 0;
+  m_lateSeconds = 0.0f;
   m_redrawDue = false;
-  m_current = {0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0};
+  m_current = {0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0, 0};
   m_setupJob.Wait();
   m_setupJob.TakeDone();
   m_setupStarted = false;

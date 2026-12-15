@@ -49,6 +49,7 @@ std::vector<FrameRecord> g_recorded;
 // Frames that are not taken are dropped beyond this, about ten seconds at 60 Hz
 constexpr size_t MAX_RECORDED = 600;
 std::chrono::steady_clock::time_point g_frameStart;
+std::chrono::steady_clock::time_point g_lastFrameStart; //!< unset while not enabled
 std::chrono::nanoseconds g_frameCpuStart{0};
 Stats g_stats;
 std::atomic<float> g_budgetMs{0.0f};
@@ -313,10 +314,19 @@ void KODI::DEBUG_FRAME_TIME::BeginFrame()
     g_inRecord = true;
   }
   if (!g_enabled.load(std::memory_order_relaxed))
+  {
+    g_lastFrameStart = {};
     return;
+  }
 
   g_inFrame = true;
   g_frameStart = std::chrono::steady_clock::now();
+  const float budgetMs = g_budgetMs.load(std::memory_order_relaxed);
+  if (budgetMs > 0.0f && g_lastFrameStart != std::chrono::steady_clock::time_point{} &&
+      std::chrono::duration<float, std::milli>(g_frameStart - g_lastFrameStart).count() >
+          1.5f * budgetMs)
+    ++g_stats.late;
+  g_lastFrameStart = g_frameStart;
   g_frameCpuStart = ThreadCpuTime();
 #if defined(TARGET_ANDROID)
   g_gpu.Begin();
