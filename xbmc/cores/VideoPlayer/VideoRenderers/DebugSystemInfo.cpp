@@ -357,10 +357,7 @@ void CDebugSystemInfo::Update(bool timeFrames)
   m_graphMaxBytes = 0;
   m_overlayFrames = 0;
   const float fps = CServiceBroker::GetWinSystem()->GetGfxContext().GetFPS();
-  const float budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
-  if (m_budgetMs > 0.0f && budgetMs != m_budgetMs)
-    KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::REFRESH);
-  m_budgetMs = budgetMs;
+  m_budgetMs = fps > 0.0f ? 1000.0f / fps : 0.0f;
   KODI::DEBUG_FRAME_TIME::SetBudget(m_budgetMs);
   // Time per frame times the frames drawn in this second gives the share of the second
   const float busyMs = frames.cpuMs * static_cast<float>(frames.frames);

@@ -8,6 +8,8 @@
 
 #include "DebugFrameTime.h"
 
+#include "DebugEvents.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -50,6 +52,10 @@ std::vector<FrameRecord> g_recorded;
 constexpr size_t MAX_RECORDED = 600;
 std::chrono::steady_clock::time_point g_frameStart;
 std::chrono::steady_clock::time_point g_lastFrameStart; //!< unset while not enabled
+// A refresh rate switch takes the display a moment, which isn't counted as late frames
+constexpr auto LATE_SETTLE_TIME = std::chrono::seconds(2);
+std::atomic<bool> g_budgetChanged{false};
+std::chrono::steady_clock::time_point g_lateSettled;
 std::chrono::nanoseconds g_frameCpuStart{0};
 Stats g_stats;
 std::atomic<float> g_budgetMs{0.0f};
@@ -321,8 +327,11 @@ void KODI::DEBUG_FRAME_TIME::BeginFrame()
 
   g_inFrame = true;
   g_frameStart = std::chrono::steady_clock::now();
+  if (g_budgetChanged.exchange(false, std::memory_order_relaxed))
+    g_lateSettled = g_frameStart + LATE_SETTLE_TIME;
   const float budgetMs = g_budgetMs.load(std::memory_order_relaxed);
-  if (budgetMs > 0.0f && g_lastFrameStart != std::chrono::steady_clock::time_point{} &&
+  if (budgetMs > 0.0f && g_frameStart >= g_lateSettled &&
+      g_lastFrameStart != std::chrono::steady_clock::time_point{} &&
       std::chrono::duration<float, std::milli>(g_frameStart - g_lastFrameStart).count() >
           1.5f * budgetMs)
     ++g_stats.late;
@@ -359,7 +368,10 @@ void KODI::DEBUG_FRAME_TIME::EndFrame()
 
 void KODI::DEBUG_FRAME_TIME::SetBudget(float ms)
 {
-  g_budgetMs.store(ms, std::memory_order_relaxed);
+  if (g_budgetMs.exchange(ms, std::memory_order_relaxed) == ms)
+    return;
+  g_budgetChanged.store(true, std::memory_order_relaxed);
+  KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::REFRESH);
 }
 
 Stats KODI::DEBUG_FRAME_TIME::Take()
