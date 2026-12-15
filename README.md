@@ -25,7 +25,7 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below, which are not in upstream yet. This fork's `master` contains all of them, and the Android test builds are made from it. Each change also lives on its own branch, from which it is (or is meant to be) proposed upstream. Once upstream merges a change, its row is removed here, and all upstream PRs are listed in the PR history below.
 
-Last synced with upstream `master` on 15 Dec 2026 (xbmc/xbmc [`911e51da89b`](https://github.com/xbmc/xbmc/commit/911e51da89b697919f64dccfa330fce9d3983468)).
+Last synced with upstream `master` on 15 Dec 2026 (xbmc/xbmc [`6b42c48a394`](https://github.com/xbmc/xbmc/commit/6b42c48a39417a47cc473f0974c7195d6ccb118b)).
 
 | Change | Settings | Upstream |
 |---|---|---|
