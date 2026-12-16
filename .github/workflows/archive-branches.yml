@@ -1,5 +1,6 @@
-# Fork-only workflow: keeps finished branches as tags, so the branch list stays short.
-# Run it from the Actions tab ("Archive branches" -> "Run workflow").
+# Fork-only workflow: keeps finished branches as tags, so the branch list stays short. Run it
+# once to tag them, check the tags, then run it again with "delete" to remove the branches.
+# From the Actions tab: "Archive branches" -> "Run workflow".
 name: Archive branches
 
 on:
@@ -9,6 +10,10 @@ on:
         description: Branches to archive, as an extended regular expression on their names
         required: true
         default: '^(debug|revert)-'
+      delete:
+        description: Delete the branches whose archive tag is already on their last commit, instead of tagging
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -24,6 +29,7 @@ jobs:
       # Each branch gets a tag archive/<branch> on its last commit. The branches themselves are
       # left alone: they are deleted only after the tags have been checked.
       - name: Tag the branches
+        if: ${{ !inputs.delete }}
         env:
           PATTERN: ${{ inputs.pattern }}
         run: |
@@ -38,3 +44,25 @@ jobs:
           done
           git push origin $(for b in $branches; do echo "refs/tags/archive/$b"; done)
           echo "Tagged $(echo "$branches" | wc -l) branches"
+
+      # Only branches that haven't moved since they were tagged, so nothing is lost
+      - name: Delete the archived branches
+        if: ${{ inputs.delete }}
+        env:
+          PATTERN: ${{ inputs.pattern }}
+        run: |
+          git fetch --tags origin
+          delete=""
+          for b in $(git ls-remote --heads origin | sed 's|.*refs/heads/||' | grep -E "$PATTERN" || true); do
+            if [ "$(git rev-parse -q --verify "refs/tags/archive/$b^{commit}")" = "$(git rev-parse "origin/$b")" ]; then
+              delete="$delete $b"
+            else
+              echo "Kept $b: no archive tag on its last commit"
+            fi
+          done
+          if [ -z "$delete" ]; then
+            echo "No archived branch matches $PATTERN"
+            exit 1
+          fi
+          git push origin --delete $delete
+          echo "Deleted $(echo $delete | wc -w) branches"
