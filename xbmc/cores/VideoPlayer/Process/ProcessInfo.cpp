@@ -321,6 +321,13 @@ void CProcessInfo::AddVideoFrameSize(uint32_t size, char type, double time)
   const uint8_t events = KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::FRAME_SIZES);
   std::unique_lock lock(m_videoFramesSection);
 
+  // After a seek the frame size graph starts again from its left edge, with the seek's mark there
+  if (events & KODI::DEBUG_EVENTS::SEEK)
+  {
+    m_videoFrames.clear();
+    m_videoFrameCount = 0;
+  }
+
   if (m_videoFrames.size() < DEBUG_INFO_FRAMES_MAX)
     m_videoFrames.push_back({size, type, events, time});
   else
