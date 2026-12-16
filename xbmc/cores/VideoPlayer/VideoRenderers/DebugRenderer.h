@@ -78,6 +78,8 @@ protected:
     void ResetText();
     //! How far down the shown text reaches, as a share of the frame's height, 0 without text
     float TextBottom() const { return m_textBottom; }
+    //! Where the text at the bottom starts, as a share of the frame's height, 1 without
+    float TextLowerTop() const { return m_textLowerTop; }
     //! How long libass took for the text that Render() last put on screen, once per layout
     std::optional<std::chrono::nanoseconds> TakeLayoutTime();
 
@@ -101,6 +103,7 @@ protected:
     bool m_graphicsRedrawn{false};
     unsigned int m_textWaited{0}; //!< frames the new text has waited for a frame without graphics
     float m_textBottom{0.0f};
+    float m_textLowerTop{1.0f};
   };
 
   CRenderer m_overlayRenderer;

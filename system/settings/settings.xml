@@ -2906,6 +2906,34 @@
           </constraints>
           <control type="list" format="string" />
         </setting>
+        <setting id="playerdebug.bottomlines" type="list[integer]" label="39788" help="39789">
+          <level>3</level>
+          <default></default>
+          <constraints>
+            <options>
+              <option label="39712">0</option>
+              <option label="39713">1</option>
+              <option label="39714">2</option>
+              <option label="39715">3</option>
+              <option label="39716">4</option>
+              <option label="39717">5</option>
+              <option label="39718">6</option>
+              <option label="39784">13</option>
+              <option label="39785">14</option>
+              <option label="39707">10</option>
+              <option label="39708">11</option>
+              <option label="39719">7</option>
+              <option label="39720">8</option>
+              <option label="39721">9</option>
+              <option label="39786">15</option>
+              <option label="39709">12</option>
+            </options>
+            <delimiter>,</delimiter>
+          </constraints>
+          <control type="list" format="string">
+            <multiselect>true</multiselect>
+          </control>
+        </setting>
         <setting id="playerdebug.graphicssize" type="integer" label="39732" help="39733">
           <level>3</level>
           <default>100</default>

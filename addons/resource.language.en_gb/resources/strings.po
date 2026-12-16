@@ -25608,7 +25608,7 @@ msgstr ""
 
 #: system/settings/settings.xml
 msgctxt "#39727"
-msgid "Corner of the debug text. At the bottom it lies over the frame size graph."
+msgid "Corner of the debug text. At the bottom the frame size graph ends above it."
 msgstr ""
 
 #: system/settings/settings.xml
@@ -25886,6 +25886,17 @@ msgstr ""
 #: system/settings/settings.xml
 msgctxt "#39787"
 msgid "Fit below the text"
+msgstr ""
+
+#: system/settings/settings.xml
+msgctxt "#39788"
+msgid "Lines at the bottom"
+msgstr ""
+
+#. Help text for setting "Lines at the bottom" of label #39788
+#: system/settings/settings.xml
+msgctxt "#39789"
+msgid "Lines shown at the bottom, on the same side as the other text, instead of with it. At the top when the text position is at the bottom. Only lines that are shown in Lines appear. The frame size graph ends above them."
 msgstr ""
 
 #. List formatting: pattern used to join a list of exactly two items, e.g. "A and B"
