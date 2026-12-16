@@ -116,6 +116,9 @@ private:
   void QueueUpload();
   //! Upload up to MAX_UPLOAD_COLUMNS of the queue, and show the buffer once it is complete
   void UploadQueued();
+  //! Packets per second from the packets' time stamps, which is the frame rate halved for
+  //! interlaced video with a frame per packet that is shown at the field rate
+  double PacketRate() const;
   unsigned int AverageWindow() const;
   size_t VisibleCount() const;
   double LinearMax() const;
@@ -123,6 +126,7 @@ private:
   double AudioScaleMax() const;
 
   CDebugDrawThread& m_drawThread;
+  double m_packetRate{0.0}; //!< of m_frames, set with it
   CDebugDrawJob m_job;
 
   // Render thread: what SetFrames() got, applied when the next drawing starts

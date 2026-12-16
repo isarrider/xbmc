@@ -175,10 +175,29 @@ void CDebugFrameGraph::SetFrames(const DEBUG_INFO_FRAMES& frames)
   m_hasPending = true;
 }
 
+double CDebugFrameGraph::PacketRate() const
+{
+  const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
+  // Over the last couple of seconds of packets, as far as their time stamps go back unbroken
+  const auto& frames = m_frames.frames;
+  const size_t wanted = static_cast<size_t>(std::lround(2 * fps));
+  if (frames.size() < 2 || !std::isfinite(frames.back().time))
+    return fps;
+  size_t first = frames.size() - 1;
+  while (first > 0 && frames.size() - first <= wanted && std::isfinite(frames[first - 1].time) &&
+         frames[first - 1].time <= frames[first].time)
+    --first;
+  const double span = frames.back().time - frames[first].time;
+  const size_t packets = frames.size() - 1 - first;
+  if (packets < 2 || span <= 0.0)
+    return fps;
+  return static_cast<double>(packets) / span;
+}
+
 unsigned int CDebugFrameGraph::AverageWindow() const
 {
-  return std::max(
-      1u, static_cast<unsigned int>(std::lround(m_frames.fps > 0.0f ? m_frames.fps : 24.0f)));
+  const double rate = m_packetRate > 0.0 ? m_packetRate : 24.0;
+  return std::max(1u, static_cast<unsigned int>(std::lround(rate)));
 }
 
 size_t CDebugFrameGraph::VisibleCount() const
@@ -254,8 +273,7 @@ std::string CDebugFrameGraph::BuildLegend() const
   double sum = 0.0;
   for (size_t i = frames.size() - window; i < frames.size(); ++i)
     sum += frames[i].size;
-  const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
-  const double rate = sum / static_cast<double>(window) * fps * 8 / 1e6;
+  const double rate = sum / static_cast<double>(window) * m_packetRate * 8 / 1e6;
 
   std::string types;
   if (pCount > 0 || bCount > 0)
@@ -407,6 +425,7 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
       m_frames = std::move(m_pendingFrames);
       m_pendingFrames = DEBUG_INFO_FRAMES{};
       m_hasPending = false;
+      m_packetRate = PacketRate();
     }
     m_job.Start(m_drawThread,
                 [this]
@@ -587,6 +606,7 @@ void CDebugFrameGraph::Reset()
   m_uploading = false;
   m_frontReady = false;
   m_frames = DEBUG_INFO_FRAMES{};
+  m_packetRate = 0.0;
   // Assigning {} would keep the capacity
   m_pixels = std::vector<uint32_t>();
   for (auto& buffer : m_buffers)
@@ -637,8 +657,7 @@ std::optional<CDebugFrameGraph::Strongest> CDebugFrameGraph::FindStrongest() con
         strongest = {i, sum, 0.0, {}, 0, 0, 0, 0};
     }
 
-    const double fps = m_frames.fps > 0.0f ? static_cast<double>(m_frames.fps) : 24.0;
-    strongest.rate = strongest.sum / static_cast<double>(window) * fps * 8 / 1e6;
+    strongest.rate = strongest.sum / static_cast<double>(window) * m_packetRate * 8 / 1e6;
     strongest.label = StringUtils::Format("{:.1f} Mb/s", strongest.rate);
 
     if (m_width > 0)
