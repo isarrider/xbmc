@@ -375,17 +375,26 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
   const unsigned int width =
       std::min({static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX,
                 maxWidth});
-  unsigned int height = std::max(
-      static_cast<unsigned int>(view.Height() * static_cast<float>(m_heightPercent) / 100), 1u);
+  // Edges are rounded, so the text's rows moving by a few pixels between lines with and without
+  // descenders don't create the graph anew
+  constexpr float ROUND = 16.0f;
+  m_bottomOffset =
+      m_textLowerTop < 1.0f
+          ? std::ceil((view.Height() * (1.0f - m_textLowerTop) + view.Height() * FIT_GAP) / ROUND) *
+                ROUND
+          : 0.0f;
+  const float minHeight = view.Height() * static_cast<float>(FIT_MIN_PERCENT) / 100;
+  const float available = std::max(view.Height() - m_bottomOffset, minHeight);
+  unsigned int height =
+      std::max(static_cast<unsigned int>(
+                   std::min(view.Height() * static_cast<float>(m_heightPercent) / 100, available)),
+               1u);
   if (m_heightPercent == HEIGHT_FIT)
   {
-    // From a small gap below the text down. The top is rounded, so the text's lowest row moving
-    // by a few pixels between lines with and without descenders doesn't create the graph anew.
-    constexpr float ROUND = 16.0f;
+    // From a small gap below the text down
     const float top =
         std::ceil((view.Height() * m_textBottom + view.Height() * FIT_GAP) / ROUND) * ROUND;
-    height = static_cast<unsigned int>(
-        std::max(view.Height() - top, view.Height() * static_cast<float>(FIT_MIN_PERCENT) / 100));
+    height = static_cast<unsigned int>(std::max(available - top, minHeight));
   }
 
   if (width != m_width || height != m_height || m_buffers[0].tiles.empty())
@@ -446,7 +455,7 @@ void CDebugFrameGraph::DrawFront(const CRect& view) const
   if (buffer.tiles.empty() || !m_frontReady)
     return;
 
-  const float bottom = view.y2;
+  const float bottom = view.y2 - m_bottomOffset;
   const float top = bottom - static_cast<float>(m_height);
   // In scroll mode the newest drawn column is at the right edge, so column c is shown at
   // (c + shift) % width, and a tile may wrap around to the left edge

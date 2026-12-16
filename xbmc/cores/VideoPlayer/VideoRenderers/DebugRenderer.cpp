@@ -58,7 +58,10 @@ struct CDebugRenderer::TextImages
   ASS_Image* First() { return images.empty() ? nullptr : images.data(); }
 #endif
   KODI::SUBTITLES::STYLE::renderOpts opts{};
-  int bottom{0}; //!< the text's lowest row, in the frame it was laid out for
+  // In the frame it was laid out for, telling the text at the top from that at the bottom by
+  // which half its lines are in
+  int bottom{0}; //!< the lowest row of the text at the top, 0 without
+  int lowerTop{-1}; //!< the highest row of the text at the bottom, -1 without
   bool changed{false}; //!< whether libass reported a change since the last layout handed over
   std::chrono::nanoseconds time{0};
 };
@@ -147,10 +150,15 @@ private:
       // Only this thread lays out the debug text, so the images stay valid until they are prepared
       ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
       auto result = std::make_unique<TextImages>();
+      const int half = static_cast<int>(job->opts.frameHeight) / 2;
       for (const ASS_Image* image = images; image; image = image->next)
       {
-        if ((image->color & 0xFF) != 0xFF && image->w > 0 && image->h > 0)
+        if ((image->color & 0xFF) == 0xFF || image->w <= 0 || image->h <= 0)
+          continue;
+        if (image->dst_y + image->h / 2 < half)
           result->bottom = std::max(result->bottom, image->dst_y + image->h);
+        else if (result->lowerTop < 0 || image->dst_y < result->lowerTop)
+          result->lowerTop = image->dst_y;
       }
 #if defined(HAS_GLES)
       if (!OVERLAY::convert_quad_pages(images, result->pages, job->maxTextureSize))
@@ -367,34 +375,49 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
     }
   }
 
+  // The lines chosen for the other edge go there on the same side, each with an alignment of its
+  // own, which libass stacks apart from the others
+  const int position = std::clamp(advancedSettings->m_videoDebugTextPosition, 0, 3);
+  const bool bottom = position >= 2;
+  static constexpr std::array<std::string_view, 4> OTHER_EDGE = {"{\\an1}", "{\\an3}", "{\\an7}",
+                                                                 "{\\an9}"};
   std::vector<Line*> shown;
+  std::vector<Line*> other;
   for (Line& line : lines)
   {
-    if (advancedSettings->m_videoDebugLines & (1u << line.option))
+    if (!(advancedSettings->m_videoDebugLines & (1u << line.option)))
+      continue;
+    if (advancedSettings->m_videoDebugBottomLines & (1u << line.option))
+      other.push_back(&line);
+    else
       shown.push_back(&line);
   }
-  // Libass stacks bottom aligned lines upwards, so add them last to first to keep the order. A
-  // line can hold several, separated by newlines.
-  const bool bottom = advancedSettings->m_videoDebugTextPosition >= 2;
-  if (bottom)
-    std::ranges::reverse(shown);
   std::vector<std::string> text;
-  for (Line* line : shown)
+  // Libass stacks bottom aligned lines upwards, so they are added last to first to keep the order.
+  // A line can hold several, separated by newlines.
+  const auto add = [&text](std::vector<Line*>& group, bool upwards, std::string_view prefix)
   {
-    std::vector<std::string> parts = StringUtils::Split(line->text, '\n');
-    if (parts.empty())
-      parts.emplace_back();
-    if (bottom)
-      std::ranges::reverse(parts);
-    for (std::string& part : parts)
+    if (upwards)
+      std::ranges::reverse(group);
+    for (Line* line : group)
     {
-      // Trailing spaces, e.g. after the VSync values, would get a box of their own with a text
-      // background
-      StringUtils::TrimRight(part);
-      if (line->always || !part.empty())
-        text.emplace_back(std::move(part));
+      std::vector<std::string> parts = StringUtils::Split(line->text, '\n');
+      if (parts.empty())
+        parts.emplace_back();
+      if (upwards)
+        std::ranges::reverse(parts);
+      for (std::string& part : parts)
+      {
+        // Trailing spaces, e.g. after the VSync values, would get a box of their own with a text
+        // background
+        StringUtils::TrimRight(part);
+        if (line->always || !part.empty())
+          text.emplace_back(std::string(prefix) + part);
+      }
     }
-  }
+  };
+  add(shown, bottom, "");
+  add(other, !bottom, OTHER_EDGE[position]);
   SetLines(std::move(text));
 }
 
@@ -534,7 +557,7 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
     if (m_showFrameGraph)
     {
       const auto start = std::chrono::steady_clock::now();
-      m_frameGraph.SetTextBottom(m_overlayRenderer.TextBottom());
+      m_frameGraph.SetTextExtents(m_overlayRenderer.TextBottom(), m_overlayRenderer.TextLowerTop());
       redrawn = m_frameGraph.Render(view, !layout.redrawn) || redrawn;
       m_graphTime = std::chrono::steady_clock::now() - start;
       m_graphDraw = m_frameGraph.DrawTime();
@@ -626,9 +649,11 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     else if (m_ready)
     {
       m_textWaited = 0;
-      m_textBottom = m_ready->Empty() || rOpts.frameHeight <= 0.0f
-                         ? 0.0f
-                         : static_cast<float>(m_ready->bottom) / rOpts.frameHeight;
+      const bool none = m_ready->Empty() || rOpts.frameHeight <= 0.0f;
+      m_textBottom = none ? 0.0f : static_cast<float>(m_ready->bottom) / rOpts.frameHeight;
+      m_textLowerTop = none || m_ready->lowerTop < 0
+                           ? 1.0f
+                           : static_cast<float>(m_ready->lowerTop) / rOpts.frameHeight;
       if (m_ready->Empty())
         m_text.reset();
       else if (m_ready->changed || !m_text)
@@ -665,6 +690,7 @@ void CDebugRenderer::CRenderer::ResetText()
   m_pendingLines.clear();
   m_textChanged = true;
   m_textBottom = 0.0f;
+  m_textLowerTop = 1.0f;
 }
 
 std::optional<std::chrono::nanoseconds> CDebugRenderer::CRenderer::TakeLayoutTime()

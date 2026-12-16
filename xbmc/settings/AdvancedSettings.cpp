@@ -195,6 +195,12 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugTextSize = settings.GetInt("playerdebug.textsize");
   m_videoDebugTextBackdrop = settings.GetInt("playerdebug.textbackdrop");
   m_videoDebugTextPosition = settings.GetInt("playerdebug.textposition");
+  m_videoDebugBottomLines = 0;
+  for (const CVariant& line : settings.GetList("playerdebug.bottomlines"))
+  {
+    if (line.asInteger() >= 0 && line.asInteger() < 32)
+      m_videoDebugBottomLines |= 1u << line.asInteger();
+  }
   m_videoDebugGraphicsSize = settings.GetInt("playerdebug.graphicssize");
   m_videoDebugGraphicsPosition = settings.GetInt("playerdebug.graphicsposition");
 
@@ -326,11 +332,12 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
   settingsMgr.RegisterCallback(
       this,
       {CSettings::SETTING_DEBUG_SHOWLOGINFO, SETTING_PLAYERDEBUG_LINES, "playerdebug.textsize",
-       "playerdebug.textbackdrop", "playerdebug.textposition", "playerdebug.graphicssize",
-       "playerdebug.graphicsposition", "playerdebug.preset", "playerdebug.threadcount",
-       "playerdebug.cpugraph", "playerdebug.frametimegraph", "playerdebug.framesizegraph",
-       "playerdebug.framesizescale", "playerdebug.framesizemode", "playerdebug.framesizeheight",
-       "playerdebug.framesizetypes", "playerdebug.framesizeaudio", "playerdebug.record"});
+       "playerdebug.textbackdrop", "playerdebug.textposition", "playerdebug.bottomlines",
+       "playerdebug.graphicssize", "playerdebug.graphicsposition", "playerdebug.preset",
+       "playerdebug.threadcount", "playerdebug.cpugraph", "playerdebug.frametimegraph",
+       "playerdebug.framesizegraph", "playerdebug.framesizescale", "playerdebug.framesizemode",
+       "playerdebug.framesizeheight", "playerdebug.framesizetypes", "playerdebug.framesizeaudio",
+       "playerdebug.record"});
 }
 
 void CAdvancedSettings::Uninitialize(CSettingsManager& settingsMgr)
@@ -421,6 +428,7 @@ void CAdvancedSettings::Initialize()
   m_videoDebugTextSize = 100;
   m_videoDebugTextBackdrop = 0;
   m_videoDebugTextPosition = 0;
+  m_videoDebugBottomLines = 0;
   m_videoDebugGraphicsPosition = 1;
   m_videoDebugGraphicsSize = 100;
 

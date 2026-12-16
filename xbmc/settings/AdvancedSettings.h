@@ -214,6 +214,8 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
     int m_videoDebugTextSize; //!< in %
     int m_videoDebugTextBackdrop; //!< opacity in %, 0 for none
     int m_videoDebugTextPosition; //!< 0 top left, 1 top right, 2 bottom left, 3 bottom right
+    //! Lines shown at the other edge than the text position, on the same side, one bit per line
+    unsigned int m_videoDebugBottomLines;
     int m_videoDebugGraphicsPosition; //!< as m_videoDebugTextPosition
     int m_videoDebugGraphicsSize; //!< in %
     float m_videoDefaultLatency;
