@@ -655,14 +655,23 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
                            ? 1.0f
                            : static_cast<float>(m_ready->lowerTop) / rOpts.frameHeight;
       if (m_ready->Empty())
+      {
         m_text.reset();
+        m_textSpare.reset();
+      }
       else if (m_ready->changed || !m_text)
+      {
 #if defined(HAS_GLES)
-        m_text = COverlay::Create(std::move(m_ready->pages), rOpts.frameWidth, rOpts.frameHeight,
-                                  m_text.get());
+        // Takes over the textures of the text before the shown one, as the GPU may still draw
+        // from the shown one's: overwriting those stalled the render thread for 9 to 11 ms on a
+        // Fire TV Stick 4K Max while the GPU was busy
+        auto text = COverlay::Create(std::move(m_ready->pages), rOpts.frameWidth, rOpts.frameHeight,
+                                     m_textSpare.get());
+        m_textSpare = std::exchange(m_text, std::move(text));
 #else
         m_text = COverlay::Create(m_ready->First(), rOpts.frameWidth, rOpts.frameHeight);
 #endif
+      }
       m_layoutTime = m_ready->time;
       m_ready.reset();
     }
@@ -686,6 +695,7 @@ void CDebugRenderer::CRenderer::ResetText()
   m_layout->Cancel();
   m_ready.reset();
   m_text.reset();
+  m_textSpare.reset();
   m_adapter.reset();
   m_pendingLines.clear();
   m_textChanged = true;

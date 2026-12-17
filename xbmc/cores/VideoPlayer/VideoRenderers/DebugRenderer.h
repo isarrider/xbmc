@@ -91,6 +91,7 @@ protected:
 
     //! The text as libass last laid it out, drawn again until the text or the frame changes
     std::shared_ptr<OVERLAY::COverlay> m_text;
+    std::shared_ptr<OVERLAY::COverlay> m_textSpare; //!< the text before, to reuse its textures
     //! The options the text was last requested for
     KODI::SUBTITLES::STYLE::renderOpts m_textOpts{};
     std::unique_ptr<CTextLayout> m_layout;
