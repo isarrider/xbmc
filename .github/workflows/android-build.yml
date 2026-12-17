@@ -179,6 +179,9 @@ jobs:
       - name: Package APK
         working-directory: build
         env:
+          # Kodi's packaging puts Gradle's files in ~/.gradle/<cpu> otherwise, which the cache
+          # steps don't cover
+          GRADLE_USER_HOME: /home/runner/.gradle
           SIGNING_SOURCE: ${{ steps.signing.outputs.source }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
@@ -188,8 +191,12 @@ jobs:
             export KODI_ANDROID_STORE_PASSWORD="$KEYSTORE_PASSWORD"
             export KODI_ANDROID_KEY_PASSWORD="$KEYSTORE_PASSWORD"
           fi
-          # Maven Central answers runners with 429 Too Many Requests at times, which fails Gradle
-          # while it downloads its plugins, so wait longer before each new try
+          # The Android plugin and libraries are on Google's Maven, but Gradle asks Maven Central
+          # first, which answers runners with 429 Too Many Requests at times and so fails the
+          # build. Ask Google first, in the build folder's copy only, and wait longer before each
+          # new try.
+          perl -0pi -e 's/mavenCentral\(\)(\s+)google\(\)/google()$1mavenCentral()/g' \
+            tools/android/packaging/build.gradle
           for wait in 0 60 180 300; do
             sleep "$wait"
             make apk && break
