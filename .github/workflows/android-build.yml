@@ -172,7 +172,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('tools/android/packaging/xbmc/build.gradle*', 'tools/android/packaging/xbmc/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ hashFiles('tools/android/packaging/build.gradle', 'tools/android/packaging/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-
 
@@ -188,12 +188,19 @@ jobs:
             export KODI_ANDROID_STORE_PASSWORD="$KEYSTORE_PASSWORD"
             export KODI_ANDROID_KEY_PASSWORD="$KEYSTORE_PASSWORD"
           fi
-          make apk || (sleep 30 && make apk)
+          # Maven Central answers runners with 429 Too Many Requests at times, which fails Gradle
+          # while it downloads its plugins, so wait longer before each new try
+          for wait in 0 60 180 300; do
+            sleep "$wait"
+            make apk && break
+            [ "$wait" = 300 ] && exit 1
+          done
           ls -la "$GITHUB_WORKSPACE"/*.apk
           rm -f ~/.android/kodi-test.keystore
 
+      # Also after a failed packaging, so what was downloaded needn't be downloaded again
       - name: Save Gradle cache
-        if: steps.gradle-cache.outputs.cache-hit != 'true'
+        if: always() && steps.gradle-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
