@@ -147,9 +147,10 @@ std::string KODI::DEBUG_HDR::Describe(const CDVDStreamInfo& hints,
   std::string output;
   const bool dolbyVisionDecoder = decoderName.find("dvhe") != std::string::npos ||
                                   decoderName.find("dvh1") != std::string::npos;
+  // Some displays, e.g. TCL TVs, show Dolby Vision without reporting it
   if (dolbyVisionDecoder)
     output = display.SupportsDolbyVision() ? "Dolby Vision to the display"
-                                           : "Dolby Vision, tone mapped by the system";
+                                           : "Dolby Vision, not reported by the display";
   else if (!hardwareDecoder)
     output = "rendered by Kodi";
   else if (pq || (hints.hdrType == StreamHdrType::HDR_TYPE_DOLBYVISION &&
