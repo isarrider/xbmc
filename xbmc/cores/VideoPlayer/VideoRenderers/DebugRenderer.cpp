@@ -619,8 +619,11 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
     if (!ovAss.GetLibassHandler())
       continue;
 
-    const KODI::SUBTITLES::STYLE::renderOpts rOpts{
+    KODI::SUBTITLES::STYLE::renderOpts rOpts{
         GetRenderOptions(ovAss, *m_debugOverlayStyle, resolution)};
+    // The subtitle position, e.g. at 0 with a manual alignment, would move the bottom aligned lines
+    // to the top
+    rOpts.position = 0;
 
     // Laying out the text is the overlay's largest cost and can take longer than a frame, so it
     // is only done when the text or the frame it is drawn in changed, and on a thread of its own.
