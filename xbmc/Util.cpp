@@ -18,6 +18,8 @@
 #endif
 
 #ifdef TARGET_POSIX
+#include "platform/posix/utils/Descriptors.h"
+
 #include <dirent.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -392,6 +394,18 @@ std::string CUtil::GetTitleFromPath(const CURL& url, bool bIsFolder /* = false *
     {
       strFilename = url.GetHostName();
     }
+  }
+
+  // Folder of this device chosen in the browser (wasm)
+  else if (url.IsProtocol("device") && strFilename.empty())
+  {
+    std::vector<CMediaSource> drives;
+    CServiceBroker::GetMediaManager().GetLocalDrives(drives);
+    CServiceBroker::GetMediaManager().GetRemovableDrives(drives);
+    const std::string root = "device://" + url.GetHostName() + "/";
+    const auto it = std::ranges::find_if(drives, [&root](const CMediaSource& drive)
+                                         { return drive.strPath == root; });
+    strFilename = it != drives.end() ? it->strName : url.GetHostName();
   }
 
   // Root file views
@@ -1723,6 +1737,7 @@ bool CUtil::Command(const std::vector<std::string>& arrArgs, bool waitExit)
   printf("\n");
 #endif
 
+  const long descriptorLimit = KODI::UTILS::POSIX::GetDescriptorLimit();
   pid_t child = fork();
   int n = 0;
   if (child == 0)
@@ -1736,9 +1751,7 @@ bool CUtil::Command(const std::vector<std::string>& arrArgs, bool waitExit)
       else if (child != 0)
         _exit(0);
     }
-    close(0);
-    close(1);
-    close(2);
+    KODI::UTILS::POSIX::CloseDescriptorsFrom(0, descriptorLimit);
     if (!arrArgs.empty())
     {
       char **args = (char **)alloca(sizeof(char *) * (arrArgs.size() + 3));

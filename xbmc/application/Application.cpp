@@ -1390,6 +1390,8 @@ void CApplication::FrameMove(bool processEvents, bool processGUI)
 {
   const auto appPlayer = GetComponent<CApplicationPlayer>();
   bool renderGUI = GetComponent<CApplicationPowerHandling>()->GetRenderGUI();
+
+  CServiceBroker::GetWinSystem()->PumpInputEvents();
   if (processEvents)
   {
     // currently we calculate the repeat time (ie time from last similar keypress) just global as fps
@@ -1806,6 +1808,12 @@ bool CApplication::Stop(int exitCode)
     CServiceBroker::GetAppMessenger()->Cleanup();
 
     m_ServiceManager->GetNetwork().NetworkMessage(CNetworkBase::SERVICES_DOWN, 0);
+
+#if defined(TARGET_ANDROID)
+    // Waits for calls from Java threads. After the messenger has stopped, so that they don't wait
+    // for this thread in turn.
+    CXBMCApp::SetKodiRunning(false);
+#endif
 
 #ifdef HAS_ZEROCONF
     if(CZeroconfBrowser::IsInstantiated())
@@ -2415,6 +2423,9 @@ void CApplication::ProcessSlow()
 #ifdef TARGET_ANDROID
   // Pass the slow loop to droid
   CXBMCApp::Get().ProcessSlow();
+  // It can run Kodi's loop, which may have stopped Kodi
+  if (m_bStop)
+    return;
 #endif
 
   // check for any idle curl connections

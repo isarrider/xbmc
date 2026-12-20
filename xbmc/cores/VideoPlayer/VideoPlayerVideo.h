@@ -23,6 +23,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <list>
 #include <memory>
 
 #define DROP_DROPPED 1

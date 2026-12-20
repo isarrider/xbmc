@@ -89,13 +89,10 @@ bool CDAVDirectory::GetDirectory(const CURL& url, CFileItemList &items)
       // Add back protocol options
       if (!url2.GetProtocolOptions().empty())
         itemPath += "|" + url2.GetProtocolOptions();
-      item.SetPath(itemPath);
 
-      if (!item.IsURL(url))
-      {
-        CFileItemPtr pItem(new CFileItem(item));
+      auto pItem = std::make_shared<CFileItem>(item, itemPath);
+      if (!pItem->IsURL(url))
         items.Add(pItem);
-      }
     }
   }
 
@@ -126,13 +123,9 @@ bool CDAVDirectory::Create(const CURL& url)
 bool CDAVDirectory::Exists(const CURL& url)
 {
   CCurlFile dav;
-
-  // Set the PROPFIND custom request else we may not find folders, depending
-  // on the server's configuration
-  std::string strRequest = "PROPFIND";
-  dav.SetCustomRequest(strRequest);
+  // PROPFIND also finds directories on servers that do not expose them via HEAD.
+  dav.SetCustomRequest("PROPFIND");
   dav.SetRequestHeader("depth", 0);
-
   return dav.Exists(url);
 }
 

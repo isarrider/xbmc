@@ -375,7 +375,7 @@ bool CGUIWindowVideoBase::OnItemInfo(const CFileItem& fileItem)
         if (VIDEO::IsVideo(*i) && !PLAYLIST::IsPlayList(*i) &&
             !CUtil::ExcludeFileOrFolder(i->GetPath(), excludeFromScan, &cache))
         {
-          item.SetPath(i->GetPath());
+          item = CFileItem{item, i->GetPath()};
           item.SetFolder(false);
           bFoundFile = true;
           break;
@@ -529,22 +529,7 @@ CGUIWindowVideoBase::ShowInfoResult CGUIWindowVideoBase::ShowInfo(
     }
     // check if the item in the video info dialog has changed and if so, get the new item
     else if (pDlgInfo->GetCurrentListItem() != NULL)
-    {
       item = pDlgInfo->GetCurrentListItem();
-
-      if (VIDEO::IsVideoDb(*item) && item->HasVideoInfoTag())
-        item->SetPath(item->GetVideoInfoTag()->GetPath());
-      else if (!VIDEO::IsVideoDb(*item) && item->IsFolder())
-      {
-        // Info on folder containing a movie needs dyn path as path for refresh with correct name
-        //! @todo get rid of "videos with versions as folder" hack to be able to fix in CFileItem::GetBaseMoviePath()
-        item->SetPath(item->GetVideoInfoTag()->GetPath());
-        // The path now names the movie's file, so it is no folder either. Otherwise its nfo would
-        // be looked for in a listing of the file, which finds none
-        if (item->GetVideoInfoTag()->GetMediaType() == MEDIA::TYPE::MOVIE)
-          item->SetFolder(false);
-      }
-    }
   }
 
   const std::shared_ptr<CProfileManager> profileManager = CServiceBroker::GetSettingsComponent()->GetProfileManager();
@@ -590,12 +575,7 @@ CGUIWindowVideoBase::ShowInfoResult CGUIWindowVideoBase::ShowInfo(
     item->SetArt(ART::TYPE::THUMB, pDlgInfo->GetThumbnail());
     needsRefresh = pDlgInfo->NeedRefresh();
     if (needsRefresh && pDlgInfo->GetCurrentListItem() != nullptr)
-    {
       item = pDlgInfo->GetCurrentListItem();
-
-      if (VIDEO::IsVideoDb(*item) && item->HasVideoInfoTag())
-        item->SetPath(item->GetVideoInfoTag()->GetPath());
-    }
     listNeedsUpdating = true;
   } while (needsRefresh);
 
@@ -737,6 +717,7 @@ bool CGUIWindowVideoBase::UpdateMovieListItem(const std::string& listItemPath,
         newItem->GetVideoInfoTag()->m_iDbId = -1;
       items.Add(newItem);
       LoadVideoInfo(items, m_database);
+      newItem = items.Get(0);
       if (!newItem->HasVideoInfoTag() ||
           newItem->GetVideoInfoTag()->m_iDbId != item.GetVideoInfoTag()->m_iDbId)
         newItem.reset();
@@ -1034,9 +1015,8 @@ void CGUIWindowVideoBase::LoadVideoInfo(CFileItemList& items,
     dbItems.SetFastLookup(true);
   }
 
-  for (int i = 0; i < items.Size(); i++)
+  for (auto& pItem : items)
   {
-    const auto& pItem{items[i]};
     std::shared_ptr<CFileItem> match;
 
     if (pItem->IsFolder() && !pItem->IsParentFolder())
@@ -1064,15 +1044,14 @@ void CGUIWindowVideoBase::LoadVideoInfo(CFileItemList& items,
         url.SetHostName(pItem->GetPath());
         if (pItem->HasVideoInfoTag())
           url.SetOptions("?show=" + std::to_string(pItem->GetVideoInfoTag()->m_iIdShow));
-        pItem->SetPath(url.Get());
+        pItem = std::make_shared<CFileItem>(*pItem, url.Get());
         pItem->SetFolder(true);
       }
       else if (stackItems)
       {
-        if (match->IsFolder())
-          pItem->SetPath(match->GetVideoInfoTag()->m_strPath);
-        else
-          pItem->SetPath(match->GetVideoInfoTag()->m_strFileNameAndPath);
+        pItem = std::make_shared<CFileItem>(
+            *pItem, match->IsFolder() ? match->GetVideoInfoTag()->m_strPath
+                                      : match->GetVideoInfoTag()->m_strFileNameAndPath);
         // if we switch from a file to a folder item it means we really shouldn't be sorting files and
         // folders separately
         if (pItem->IsFolder() != match->IsFolder())
@@ -1100,6 +1079,13 @@ void CGUIWindowVideoBase::LoadVideoInfo(CFileItemList& items,
                                    ? CGUIListItem::ICON_OVERLAY_WATCHED
                                    : CGUIListItem::ICON_OVERLAY_UNWATCHED);
     }
+  }
+
+  // the fast lookup map misses the items replaced above
+  if (items.GetFastLookup())
+  {
+    items.SetFastLookup(false);
+    items.SetFastLookup(true);
   }
 }
 
@@ -1278,12 +1264,6 @@ bool CGUIWindowVideoBase::OnPlayMedia(const std::shared_ptr<CFileItem>& pItem,
   CServiceBroker::GetPlaylistPlayer().SetCurrentPlaylist(PLAYLIST::Id::TYPE_NONE);
 
   auto itemCopy = std::make_shared<CFileItem>(*pItem);
-
-  if (VIDEO::IsVideoDb(*pItem))
-  {
-    itemCopy->SetPath(pItem->GetVideoInfoTag()->m_strFileNameAndPath);
-    itemCopy->SetProperty(ITEM::PROPERTY::ORIGINAL_LISTITEM_URL, pItem->GetPath());
-  }
   CLog::Log(LOGDEBUG, "{} {}", __FUNCTION__, CURL::GetRedacted(itemCopy->GetPath()));
 
   itemCopy->SetProperty("playlist_type_hint", static_cast<int>(m_guiState->GetPlaylist()));
