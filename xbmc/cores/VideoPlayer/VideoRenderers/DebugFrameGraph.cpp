@@ -671,14 +671,21 @@ std::optional<CDebugFrameGraph::Strongest> CDebugFrameGraph::FindStrongest() con
 
     if (m_width > 0)
     {
-      // The bracket spans the second's packets and the label is centred on it
+      // The bracket spans the second's packets and the label is centred on it, but kept on the
+      // screen, whose left edge is the oldest column in scroll mode, so it isn't split between
+      // both edges
       const int font = FontSize(m_width);
+      const int w = static_cast<int>(m_width);
       strongest.start =
           static_cast<int>((m_frames.count - frames.size() + strongest.end + 1 - window) % m_width);
       const int end = strongest.start + static_cast<int>(window) - 1;
       const int labelWidth =
           static_cast<int>(strongest.label.size()) * (GLYPH_WIDTH + 1) * font + font;
-      strongest.labelLeft = (strongest.start + end) / 2 - labelWidth / 2;
+      const int centre = (strongest.start + end) / 2;
+      const int edge = m_sweep ? 0 : static_cast<int>(m_frames.count % m_width);
+      const int onScreen = ((centre - edge) % w + w) % w;
+      const int left = std::clamp(onScreen - labelWidth / 2, font, std::max(font, w - labelWidth));
+      strongest.labelLeft = centre + left - onScreen;
       strongest.from = std::min(strongest.start, strongest.labelLeft - font);
       strongest.to = std::max(end, strongest.labelLeft + labelWidth);
     }
@@ -735,11 +742,14 @@ void CDebugFrameGraph::DrawChanged()
                        (m_sweep ? static_cast<int>(SWEEP_GAP) : LabelColumns(m_width));
     drawColumns(first, length);
 
-    // When another second becomes the strongest, its marker moves
+    // When another second becomes the strongest, its marker moves, and so does its label at the
+    // screen's edge in scroll mode
     const std::optional<uint64_t> strongestEnd =
         strongest ? std::optional<uint64_t>(count - m_frames.frames.size() + strongest->end)
                   : std::nullopt;
-    if (strongestEnd != m_drawnStrongestEnd)
+    if (strongestEnd != m_drawnStrongestEnd ||
+        (strongest &&
+         (strongest->from != m_drawnStrongestFrom || strongest->to != m_drawnStrongestTo)))
     {
       if (m_drawnStrongestEnd)
         drawColumns(m_drawnStrongestFrom, m_drawnStrongestTo - m_drawnStrongestFrom + 1);
