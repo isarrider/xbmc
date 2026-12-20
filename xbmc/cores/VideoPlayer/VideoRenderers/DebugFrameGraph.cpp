@@ -299,11 +299,11 @@ std::string CDebugFrameGraph::BuildLegend() const
                                 static_cast<double>(*latest), scaleMax);
   }
 
-  uint8_t events = 0;
+  // Seeks and dialogs are keyed always, the rarer events when the graph shows them
+  uint8_t events = KODI::DEBUG_EVENTS::SEEK | KODI::DEBUG_EVENTS::DIALOG;
   for (size_t i = frames.size() - shown; i < frames.size(); ++i)
     events |= frames[i].events;
-  if (events)
-    audio += ", " + KODI::DEBUG_EVENTS::Key(events);
+  audio += ", " + KODI::DEBUG_EVENTS::Key(events);
 
   std::string strongestRate;
   if (const auto strongest = FindStrongest())
