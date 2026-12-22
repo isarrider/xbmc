@@ -6376,6 +6376,15 @@ void CVideoPlayer::UpdatePlayState(double timeout)
   {
     state.cache_bytes = status.forward;
     state.cache_rate = status.currate;
+    state.cache_source_bytes = status.sourceBytes;
+    state.cache_source_time = status.sourceReadTime;
+    const int64_t length = m_pInputStream->GetLength();
+    state.cache_file_rate = length > 0 && state.timeMax > 0 ? length * 1000.0 / state.timeMax : 0.0;
+    // The cache reads in chunks of up to a few MB, so it is never filled to the last byte
+    state.cache_full =
+        status.forward * 10 >= status.maxforward * 9 ||
+        (length > 0 &&
+         m_pInputStream->Seek(0, SEEK_CUR) + static_cast<int64_t>(status.forward) >= length);
     if(state.timeMax)
       state.cache_bytes += m_pInputStream->GetLength() * (int64_t)(queueTime / state.timeMax);
   }
@@ -6383,6 +6392,10 @@ void CVideoPlayer::UpdatePlayState(double timeout)
   {
     state.cache_bytes = 0;
     state.cache_rate = 0;
+    state.cache_source_bytes = 0;
+    state.cache_source_time = 0;
+    state.cache_file_rate = 0.0;
+    state.cache_full = false;
   }
 
   state.timestamp = m_clock.GetAbsoluteClock();
@@ -6610,6 +6623,10 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
     info.cacheLevel = m_State.cache_level;
     info.cacheTime = m_State.cache_time;
     info.readRate = m_State.cache_rate;
+    info.sourceBytes = m_State.cache_source_bytes;
+    info.sourceReadTime = std::chrono::nanoseconds(m_State.cache_source_time);
+    info.fileRate = m_State.cache_file_rate;
+    info.cacheFull = m_State.cache_full;
   }
 
   if (!m_HasVideo)

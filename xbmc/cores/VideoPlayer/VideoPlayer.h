@@ -64,6 +64,10 @@ struct SPlayerState
     cache_offset = 0.0;
     cache_time = 0.0;
     cache_rate = 0;
+    cache_source_bytes = 0;
+    cache_source_time = 0;
+    cache_file_rate = 0.0;
+    cache_full = false;
     waitingForAudio = false;
     waitingForAudioRemaining = 0.0;
     lastSeek = 0;
@@ -107,6 +111,10 @@ struct SPlayerState
   double cache_offset; // percentage of file ahead of current position
   double cache_time; // estimated playback time of current cached bytes
   uint32_t cache_rate; // average read rate in bytes per second, 0 if not known
+  uint64_t cache_source_bytes; // read from the file's source, 0 without a file cache
+  uint64_t cache_source_time; // nanoseconds spent in those reads
+  double cache_file_rate; // the file's average in bytes per second, 0 if not known
+  bool cache_full; // or read to the end of the file
 
   bool waitingForAudio; // held for an audio format change to settle downstream
   double waitingForAudioRemaining; // fraction of that hold still to run

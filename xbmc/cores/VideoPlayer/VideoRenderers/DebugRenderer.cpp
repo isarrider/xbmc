@@ -292,6 +292,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       {"audio", 0, info.audio, true},
       {"video", 1, info.video, true},
       {"player", 2, info.player, true},
+      {"network", 16, info.network.empty() ? "" : "Network: " + info.network, false},
       {"framesizes", 3, {}, false},
       {"cores", 4, {}, false},
       {"system", 5, {}, false},
@@ -366,7 +367,8 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
                       "threads=" + m_threadUsage.GetSummary(10),
                       "cadence=" + info.cadence,
                       "decoder=" + info.decoder,
-                      "hdr=" + info.hdr};
+                      "hdr=" + info.hdr,
+                      "network=" + info.network};
     for (std::string& value : m_recordValues)
     {
       value = StripAss(value);

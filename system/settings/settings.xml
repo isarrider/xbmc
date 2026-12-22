@@ -2841,12 +2841,13 @@
         </setting>
         <setting id="playerdebug.lines" type="list[integer]" label="39710" help="39711">
           <level>3</level>
-          <default>0,1,2,3,4,5,6,13,14,7,8,9,15,10,11</default>
+          <default>0,1,2,16,3,4,5,6,13,14,7,8,9,15,10,11</default>
           <constraints>
             <options>
               <option label="39712">0</option>
               <option label="39713">1</option>
               <option label="39714">2</option>
+              <option label="39790">16</option>
               <option label="39715">3</option>
               <option label="39716">4</option>
               <option label="39717">5</option>
@@ -2914,6 +2915,7 @@
               <option label="39712">0</option>
               <option label="39713">1</option>
               <option label="39714">2</option>
+              <option label="39790">16</option>
               <option label="39715">3</option>
               <option label="39716">4</option>
               <option label="39717">5</option>
