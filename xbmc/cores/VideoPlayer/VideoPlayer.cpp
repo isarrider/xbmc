@@ -6651,6 +6651,7 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
     return;
 
   info.decoder = m_VideoPlayerVideo->GetDecoderInfo();
+  info.decoderState = m_VideoPlayerVideo->GetDecoderState();
   info.hdr = m_VideoPlayerVideo->GetHdrInfo();
 
   const auto geometry =

@@ -1243,6 +1243,20 @@ void CVideoPlayerVideo::AddDecodeTime(std::chrono::nanoseconds time, bool pictur
   m_decodePictures = 0;
 }
 
+DEBUG_INFO_DECODER CVideoPlayerVideo::GetDecoderState()
+{
+  DEBUG_INFO_DECODER state;
+  {
+    std::unique_lock lock(m_decodeInfoSection);
+    state.waitMs = std::max(m_decodeMs, 0.0f);
+  }
+  state.dropped = m_iDroppedFrames;
+  // See GetDecoderInfo() for why the wait says nothing about hardware decoders
+  if (m_fFrameRate > 0.0 && !m_processInfo.IsVideoHwDecoder())
+    state.frameMs = static_cast<float>(1000.0 / m_fFrameRate);
+  return state;
+}
+
 std::string CVideoPlayerVideo::GetDecoderInfo()
 {
   float decodeMs;

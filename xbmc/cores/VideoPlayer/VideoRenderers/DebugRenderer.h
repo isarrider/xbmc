@@ -17,6 +17,7 @@
 #include "DebugSyncGraph.h"
 #include "DebugSystemInfo.h"
 #include "DebugThreadUsage.h"
+#include "DebugVerdict.h"
 #include "OverlayRenderer.h"
 #include "cores/VideoPlayer/DVDCodecs/Overlay/DVDOverlay.h"
 #include "cores/VideoPlayer/DVDSubtitles/SubtitlesAdapter.h"
@@ -123,6 +124,7 @@ protected:
   CDebugCoreUsage::Graph m_coreGraph{CDebugCoreUsage::Graph::OFF};
   CDebugSystemInfo m_systemInfo{m_drawThread};
   bool m_systemGraph{false};
+  CDebugVerdict m_verdict;
   CDebugSyncGraph m_syncGraph{m_drawThread};
   bool m_showSyncGraph{false};
   CDebugNetworkGraph m_networkGraph{m_drawThread};

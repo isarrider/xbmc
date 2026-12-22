@@ -105,6 +105,8 @@ public:
   virtual std::string GetContentGeometryInfo() { return {}; }
   //! The decoder, its threads and the time waited for it per picture, for the debug overlay
   virtual std::string GetDecoderInfo() { return {}; }
+  //! The same as values
+  virtual DEBUG_INFO_DECODER GetDecoderState() { return {}; }
   //! The stream's HDR format and where its HDR goes, for the debug overlay
   virtual std::string GetHdrInfo() { return {}; }
 };

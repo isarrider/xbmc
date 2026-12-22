@@ -12,6 +12,8 @@
 #include <deque>
 #include <string>
 
+struct DEBUG_INFO_CADENCE;
+
 //! How many refreshes each video picture stays on screen, against the pattern the frame rate and
 //! the refresh rate give, e.g. 3 and 2 in turn for 23.976 fps at 59.94 Hz
 class CDebugCadence
@@ -22,6 +24,8 @@ public:
   //! e.g. "23.976 fps on 59.940 Hz · 3:2, refresh not matched · off-pattern 4 in 10 s", empty
   //! before the first pictures
   std::string GetSummary() const;
+  //! The same as values
+  DEBUG_INFO_CADENCE GetState() const;
   void Reset();
 
 private:
@@ -38,6 +42,7 @@ private:
   float m_refreshRate{0.0f};
   int m_lastRefreshes{0};
   bool m_measured{false};
+  int m_offPatternTotal{0};
   //! When pictures stayed for other counts than the pattern's, kept for the summary's window
   std::deque<std::chrono::steady_clock::time_point> m_offPattern;
 };

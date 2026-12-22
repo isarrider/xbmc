@@ -829,6 +829,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
 
           // Fed in FrameMove(), which runs on the render thread too
           info.cadence = m_debugCadence.GetSummary();
+          info.cadenceState = m_debugCadence.GetState();
 
           if (info.sourceBytes > 0)
           {
