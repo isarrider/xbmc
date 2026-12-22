@@ -25,6 +25,8 @@
 #include "utils/log.h"
 #include "windowing/WinSystem.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 
 // GLES2.0 cant do CLAMP, but can do CLAMP_TO_EDGE.
@@ -311,6 +313,41 @@ COverlayGlyphGLES::COverlayGlyphGLES(std::vector<SQuads>&& pages,
 {
   std::vector<Page> none;
   Init(pages, width, height, reuse ? &reuse->m_pages : &none);
+  m_uploads = std::move(pages);
+}
+
+bool COverlayGlyphGLES::Upload(std::chrono::nanoseconds budget)
+{
+  // Small enough to stay close to the budget, large enough to need few calls
+  constexpr int CHUNK_BYTES = 64 * 1024;
+  const auto start = std::chrono::steady_clock::now();
+  bool first = true;
+  for (; m_uploadPage < m_uploads.size(); ++m_uploadPage, m_uploadRow = 0)
+  {
+    const SQuads& quads = m_uploads[m_uploadPage];
+    const int rows = std::max(1, CHUNK_BYTES / std::max(1, quads.size_x));
+    glBindTexture(GL_TEXTURE_2D, m_pages[m_uploadPage].texture);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    while (m_uploadRow < quads.size_y)
+    {
+      if (!first && std::chrono::steady_clock::now() - start >= budget)
+      {
+        glBindTexture(GL_TEXTURE_2D, 0);
+        return false;
+      }
+      first = false;
+      const int count = std::min(rows, quads.size_y - m_uploadRow);
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, m_uploadRow, quads.size_x, count, GL_ALPHA,
+                      GL_UNSIGNED_BYTE,
+                      quads.texture.data() + static_cast<size_t>(m_uploadRow) * quads.size_x);
+      m_uploadRow += count;
+    }
+    VerifyGLState();
+    glBindTexture(GL_TEXTURE_2D, 0);
+  }
+  m_uploads.clear();
+  m_uploadPage = 0;
+  return true;
 }
 
 void COverlayGlyphGLES::Init(std::vector<SQuads>& pages,
@@ -372,10 +409,6 @@ void COverlayGlyphGLES::Init(std::vector<SQuads>& pages,
         glTexImage2D(GL_TEXTURE_2D, 0, GL_ALPHA, page.width, page.height, 0, GL_ALPHA,
                      GL_UNSIGNED_BYTE, nullptr);
       }
-      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, quads.size_x, quads.size_y, GL_ALPHA,
-                      GL_UNSIGNED_BYTE, quads.texture.data());
-      VerifyGLState();
       u = static_cast<float>(quads.size_x) / page.width;
       v = static_cast<float>(quads.size_y) / page.height;
     }

@@ -17,6 +17,7 @@
 #include "utils/Observer.h"
 
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <vector>
@@ -59,11 +60,15 @@ namespace OVERLAY {
     static std::shared_ptr<COverlay> Create(ASS_Image* images, float width, float height);
 #if defined(HAS_GLES)
     //! From glyph pages that convert_quad_pages() made, e.g. on another thread. Textures of
-    //! \p reuse, an overlay made the same way, are taken over where they fit.
+    //! \p reuse, an overlay made the same way, are taken over where they fit. It can be rendered
+    //! once Upload() returned true.
     static std::shared_ptr<COverlay> Create(std::vector<SQuads>&& pages,
                                             float width,
                                             float height,
                                             COverlay* reuse = nullptr);
+    //! Upload a part of the glyph pages, at least one piece and no further one after \p budget
+    //! \return true once everything is uploaded
+    virtual bool Upload(std::chrono::nanoseconds budget) { return true; }
 #endif
 
     COverlay();
