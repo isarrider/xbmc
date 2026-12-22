@@ -93,8 +93,11 @@ void CDebugNetworkGraph::Draw(CDebugPlot::Canvas& canvas,
                               const std::vector<Sample>& history,
                               float fileRate)
 {
+  // What the file needs of what the source can deliver, as the speed alone looks like traffic
+  const float rate = history.back().rate;
   canvas.Header(StringUtils::Format("Cache {:.0f}%", history.back().level * 100),
-                StringUtils::Format("{:.0f} Mb/s", history.back().rate));
+                fileRate > 0.0f ? StringUtils::Format("{:.0f} of {:.0f} Mb/s", fileRate, rate)
+                                : StringUtils::Format("{:.0f} Mb/s", rate));
 
   for (size_t i = 1; i < history.size(); ++i)
     canvas.Area(i, history.size(), history[i - 1].level, history[i].level, COLOR_CACHE);
