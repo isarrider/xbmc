@@ -84,6 +84,8 @@ struct DEBUG_INFO_PLAYER
   uint64_t sourceBytes{0}; //!< read from the file's source, 0 without a file cache
   std::chrono::nanoseconds sourceReadTime{0}; //!< spent in those reads
   double fileRate{0.0}; //!< the file's average in bytes per second, 0 if not known
+  int seeks{0}; //!< finished ones
+  int seekMs{-1}; //!< how long the last one took, negative before the first
   bool cacheFull{false}; //!< or read to the end of the file
 };
 

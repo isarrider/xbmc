@@ -695,6 +695,7 @@ protected:
   // playback went on, negative before the first
   std::optional<std::chrono::steady_clock::time_point> m_debugSeekStart;
   std::atomic<int> m_debugSeekTime{-1};
+  std::atomic<int> m_debugSeeks{0};
 
   //! SuspendReason bits. Changed under m_suspendSection, from the player and windowing threads.
   std::atomic<unsigned> m_suspendReasons{0};

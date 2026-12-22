@@ -481,6 +481,15 @@ void CDebugRenderer::FillRecord(KODI::DEBUG_FRAME_TIME::FrameRecord& record) con
     record.layout = *m_lastLayout;
 }
 
+CDebugSession::Second CDebugRenderer::GetRecordSecond() const
+{
+  CDebugSession::Second second;
+  second.lateFrames = m_systemInfo.GetLateFrames();
+  second.slowestFrameMs = m_systemInfo.GetSlowestFrame();
+  second.problems = m_verdict.GetProblems();
+  return second;
+}
+
 std::string CDebugRenderer::StripAss(const std::string& text)
 {
   std::string plain;

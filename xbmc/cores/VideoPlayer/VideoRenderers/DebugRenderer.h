@@ -14,6 +14,7 @@
 #include "DebugFrameTime.h"
 #include "DebugInfo.h"
 #include "DebugNetworkGraph.h"
+#include "DebugSession.h"
 #include "DebugSyncGraph.h"
 #include "DebugSystemInfo.h"
 #include "DebugThreadUsage.h"
@@ -54,6 +55,8 @@ public:
   void SetRecording(bool recording) { m_recording = recording; }
   //! Once a second while recording: the system, frame and thread values as "name=value"
   const std::vector<std::string>& GetRecordValues() const { return m_recordValues; }
+  //! What the last second adds to the recording's summary, as far as the overlay knows it
+  CDebugSession::Second GetRecordSecond() const;
   //! Add the overlay's parts of the last Render() to the recorded frame
   void FillRecord(KODI::DEBUG_FRAME_TIME::FrameRecord& record) const;
   //! Text without libass override tags such as colours

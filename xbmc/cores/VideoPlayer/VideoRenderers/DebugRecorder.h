@@ -9,6 +9,7 @@
 #pragma once
 
 #include "DebugFrameTime.h"
+#include "DebugSession.h"
 #include "threads/CriticalSection.h"
 #include "threads/Event.h"
 #include "threads/Thread.h"
@@ -57,7 +58,8 @@ public:
   //! Collect the frames recorded since the last call, and write once a minute
   void Update();
   //! Once a second: values as "name=value", written as one row
-  void AddSecond(const std::vector<std::string>& values);
+  //! second: the same for the summary, which is written when the file is closed
+  void AddSecond(const std::vector<std::string>& values, const CDebugSession::Second& second);
   //! A line of its own, e.g. when a setting changed
   void AddNote(const std::string& note);
 
@@ -87,6 +89,7 @@ private:
   bool m_session{false}; //!< a file was started in this playback and not closed yet
   std::string m_mediaPath;
   Batch m_current;
+  CDebugSession m_summary;
   std::chrono::steady_clock::time_point m_lastDump;
 
   // Shared with the writer
