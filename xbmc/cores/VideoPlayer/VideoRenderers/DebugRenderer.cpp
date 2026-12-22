@@ -260,6 +260,7 @@ void CDebugRenderer::Dispose()
   m_coreUsage.Reset();
   m_systemInfo.Reset();
   m_syncGraph.Reset();
+  m_networkGraph.Reset();
   m_overlayRenderer.Flush();
   m_overlayRenderer.ResetStyle();
   m_overlayRenderer.ResetText();
@@ -331,6 +332,9 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   m_showSyncGraph = advancedSettings->m_videoDebugSyncGraph;
   if (m_showSyncGraph)
     m_syncGraph.Update(info.audioSync);
+  m_showNetworkGraph = advancedSettings->m_videoDebugNetworkGraph;
+  if (m_showNetworkGraph)
+    m_networkGraph.Update(info.networkState, info.cacheLevel);
   const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || m_recording;
   // The Overlay and Background lines are summed up once a second there too
   constexpr unsigned int OVERLAY_LINES = (1u << 10) | (1u << 11);
@@ -438,6 +442,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
   m_coreGraph = CDebugCoreUsage::Graph::OFF;
   m_systemGraph = false;
   m_showSyncGraph = false;
+  m_showNetworkGraph = false;
 
   SetLines({video.videoSource, video.metaPrim, video.metaLight, video.shader, video.render,
             render.renderFlags, render.videoOutput});
@@ -516,19 +521,26 @@ CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view
     m_framesDraw = m_systemInfo.DrawTime();
     m_framesDrawCpu = m_systemInfo.DrawCpuTime();
   }
-  if (m_showSyncGraph)
+  const auto prepare = [&](auto& graphic)
   {
     float used = 0.0f;
-    for (const CSize& above : {layout.cores, layout.frames})
+    for (const CSize& above : {layout.cores, layout.frames, layout.sync})
       used += above.Height() > 0.0f ? above.Height() + layout.margin : 0.0f;
     const auto start = std::chrono::steady_clock::now();
-    layout.sync = m_syncGraph.Prepare(view, size, scale, view.Height() - used - 2 * layout.margin);
+    const CSize shown =
+        graphic.Prepare(view, size, scale, view.Height() - used - 2 * layout.margin);
     // Counted with the frame time graphic
     m_framesTime += std::chrono::steady_clock::now() - start;
-  }
+    return shown;
+  };
+  if (m_showSyncGraph)
+    layout.sync = prepare(m_syncGraph);
+  if (m_showNetworkGraph)
+    layout.network = prepare(m_networkGraph);
   layout.redrawn = (layout.cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
                    (layout.frames.Width() > 0.0f && m_systemInfo.Redrew()) ||
-                   (layout.sync.Width() > 0.0f && m_syncGraph.Redrew());
+                   (layout.sync.Width() > 0.0f && m_syncGraph.Redrew()) ||
+                   (layout.network.Width() > 0.0f && m_networkGraph.Redrew());
   return layout;
 }
 
@@ -536,7 +548,7 @@ void CDebugRenderer::RenderGraphics(const CRect& view, const GraphicsLayout& lay
 {
   const float margin = layout.margin;
   float height = 0.0f;
-  for (const CSize& graphic : {layout.cores, layout.frames, layout.sync})
+  for (const CSize& graphic : {layout.cores, layout.frames, layout.sync, layout.network})
     height += graphic.Height() > 0.0f ? graphic.Height() + margin : 0.0f;
 
   float y = layout.bottom ? view.y2 - height : view.y1 + margin;
@@ -550,6 +562,7 @@ void CDebugRenderer::RenderGraphics(const CRect& view, const GraphicsLayout& lay
   render(m_coreUsage, layout.cores);
   render(m_systemInfo, layout.frames);
   render(m_syncGraph, layout.sync);
+  render(m_networkGraph, layout.network);
 }
 
 void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)

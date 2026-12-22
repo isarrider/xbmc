@@ -835,6 +835,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
             m_debugNetwork.Update(info.sourceBytes, info.sourceReadTime, info.cacheFull,
                                   info.fileRate);
             info.network = m_debugNetwork.GetSummary();
+            info.networkState = m_debugNetwork.GetState();
           }
           else
             m_debugNetwork.Reset();
@@ -1079,7 +1080,8 @@ void CRenderManager::UpdateRecording()
 
   const std::string settings = StringUtils::Format(
       "settings: lines={:#x} graph={} scale={} mode={} height={}% frametypes={} audio={} "
-      "cpugraph={} frametimegraph={} syncgraph={} threads={} cores={} system={} frames={} "
+      "cpugraph={} frametimegraph={} syncgraph={} networkgraph={} threads={} cores={} system={} "
+      "frames={} "
       "textsize={}% "
       "textpos={} graphicssize={}% graphicspos={}",
       advancedSettings->m_videoDebugLines, advancedSettings->m_videoDebugGraph,
@@ -1088,10 +1090,11 @@ void CRenderManager::UpdateRecording()
       advancedSettings->m_videoDebugGraphHeight, advancedSettings->m_videoDebugGraphFrameTypes,
       advancedSettings->m_videoDebugGraphAudio, advancedSettings->m_videoDebugThreadsGraph,
       advancedSettings->m_videoDebugSystemGraph, advancedSettings->m_videoDebugSyncGraph,
-      advancedSettings->m_videoDebugThreads, advancedSettings->m_videoDebugThreadsCores,
-      advancedSettings->m_videoDebugSystem, advancedSettings->m_videoDebugFrames,
-      advancedSettings->m_videoDebugTextSize, advancedSettings->m_videoDebugTextPosition,
-      advancedSettings->m_videoDebugGraphicsSize, advancedSettings->m_videoDebugGraphicsPosition);
+      advancedSettings->m_videoDebugNetworkGraph, advancedSettings->m_videoDebugThreads,
+      advancedSettings->m_videoDebugThreadsCores, advancedSettings->m_videoDebugSystem,
+      advancedSettings->m_videoDebugFrames, advancedSettings->m_videoDebugTextSize,
+      advancedSettings->m_videoDebugTextPosition, advancedSettings->m_videoDebugGraphicsSize,
+      advancedSettings->m_videoDebugGraphicsPosition);
 
   if (!m_debugRecorder.IsRecording())
   {

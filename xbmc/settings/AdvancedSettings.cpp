@@ -214,6 +214,7 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugFrames = (m_videoDebugLines & (1u << 6)) != 0;
   m_videoDebugSystemGraph = settings.GetBool("playerdebug.frametimegraph");
   m_videoDebugSyncGraph = settings.GetBool("playerdebug.syncgraph");
+  m_videoDebugNetworkGraph = settings.GetBool("playerdebug.networkgraph");
 
   m_videoDebugGraph = settings.GetBool("playerdebug.framesizegraph");
   m_videoDebugGraphLogScale = settings.GetInt("playerdebug.framesizescale") == 0;
@@ -248,7 +249,8 @@ void CAdvancedSettings::OnSettingChanged(const std::shared_ptr<const CSetting>& 
     if (!m_applyingPlayerDebugPreset &&
         (settingId == SETTING_PLAYERDEBUG_LINES || settingId == "playerdebug.cpugraph" ||
          settingId == "playerdebug.frametimegraph" || settingId == "playerdebug.syncgraph" ||
-         settingId == "playerdebug.framesizegraph" || settingId == "playerdebug.framesizetypes"))
+         settingId == "playerdebug.networkgraph" || settingId == "playerdebug.framesizegraph" ||
+         settingId == "playerdebug.framesizetypes"))
       settings->SetInt("playerdebug.preset", 0);
   }
 }
@@ -285,8 +287,9 @@ void CAdvancedSettings::ApplyPlayerDebugPreset(int preset)
                     std::vector<CVariant>(values.lines.begin(), values.lines.end()));
   settings->SetInt("playerdebug.cpugraph", values.cpuGraph);
   settings->SetBool("playerdebug.frametimegraph", values.frameTimeGraph);
-  // Goes with the frame times, whose slow frames it may explain
+  // Go with the frame times, as other causes of stutter
   settings->SetBool("playerdebug.syncgraph", values.frameTimeGraph);
+  settings->SetBool("playerdebug.networkgraph", values.frameTimeGraph);
   settings->SetBool("playerdebug.framesizegraph", values.frameSizeGraph);
   if (values.frameSizeGraph)
     settings->SetBool("playerdebug.framesizetypes", true);
@@ -346,6 +349,7 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
                                       "playerdebug.cpugraph",
                                       "playerdebug.frametimegraph",
                                       "playerdebug.syncgraph",
+                                      "playerdebug.networkgraph",
                                       "playerdebug.framesizegraph",
                                       "playerdebug.framesizescale",
                                       "playerdebug.framesizemode",
@@ -440,6 +444,7 @@ void CAdvancedSettings::Initialize()
   m_videoDebugFrames = false;
   m_videoDebugSystemGraph = false;
   m_videoDebugSyncGraph = false;
+  m_videoDebugNetworkGraph = false;
   m_videoDebugLines = ~0u;
   m_videoDebugTextSize = 100;
   m_videoDebugTextBackdrop = 0;
