@@ -34,6 +34,29 @@ struct DEBUG_INFO_NETWORK
   double stalledSeconds{0.0}; //!< without data although the cache has room
 };
 
+struct DEBUG_INFO_CADENCE
+{
+  //! How well the refresh rate suits the frame rate
+  enum class Match
+  {
+    UNKNOWN,
+    EXACT, //!< every picture stays for the same number of refreshes
+    CLOSE, //!< a picture is repeated or skipped now and then, e.g. 23.976 fps on 24 Hz
+    NONE //!< pictures stay for different times, e.g. 24 fps on 60 Hz
+  };
+  Match match{Match::UNKNOWN};
+  float fps{0.0f};
+  float refreshRate{0.0f};
+  int offPattern{0}; //!< pictures shown too long or too short since the rates last changed
+};
+
+struct DEBUG_INFO_DECODER
+{
+  int dropped{0}; //!< pictures since the stream was opened
+  float waitMs{0.0f}; //!< the player's average wait per picture
+  float frameMs{0.0f}; //!< the wait at which decoding is too slow, 0 for hardware decoders
+};
+
 struct DEBUG_INFO_PLAYER
 {
   std::string audio;
@@ -47,6 +70,8 @@ struct DEBUG_INFO_PLAYER
   std::string hdr; //!< the HDR format and where it goes, two lines, empty without video
   std::string network; //!< the source's speed, empty without a file cache
   DEBUG_INFO_NETWORK networkState;
+  DEBUG_INFO_CADENCE cadenceState;
+  DEBUG_INFO_DECODER decoderState;
   //! The Video Debug Info's lines, separated by newlines, only filled when its line is shown
   std::string renderer;
   // For the debug recorder

@@ -42,6 +42,8 @@ namespace
 {
 //! Space around the CPU and frame time graphics, for a 1080 pixel high screen
 constexpr float GRAPHICS_MARGIN = 8.0f;
+//! Its value in the playerdebug.lines options
+constexpr unsigned int VERDICT_LINE = 17;
 } // namespace
 
 //! What libass laid out, prepared so it stays valid after libass lays out the next text
@@ -259,6 +261,7 @@ void CDebugRenderer::Dispose()
   m_frameGraph.Reset();
   m_coreUsage.Reset();
   m_systemInfo.Reset();
+  m_verdict.Reset();
   m_syncGraph.Reset();
   m_networkGraph.Reset();
   m_overlayRenderer.Flush();
@@ -291,6 +294,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
     bool always;
   };
   std::vector<Line> lines = {
+      {"verdict", VERDICT_LINE, {}, false},
       {"audio", 0, info.audio, true},
       {"audiooutput", 18, info.audioOutput.empty() ? "" : "Audio out: " + info.audioOutput, false},
       {"video", 1, info.video, true},
@@ -335,12 +339,20 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   m_showNetworkGraph = advancedSettings->m_videoDebugNetworkGraph;
   if (m_showNetworkGraph)
     m_networkGraph.Update(info.networkState, info.cacheLevel);
-  const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || m_recording;
+  const bool judge = m_recording || (advancedSettings->m_videoDebugLines & (1u << VERDICT_LINE));
+  const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || judge;
   // The Overlay and Background lines are summed up once a second there too
   constexpr unsigned int OVERLAY_LINES = (1u << 10) | (1u << 11);
   if (advancedSettings->m_videoDebugSystem || timeFrames ||
       (advancedSettings->m_videoDebugLines & OVERLAY_LINES))
     m_systemInfo.Update(timeFrames);
+  if (judge)
+  {
+    m_verdict.Update({info.networkState, info.cadenceState, info.decoderState, info.audioSync,
+                      m_systemInfo.GetLateFrames(), m_systemInfo.GetThermalStatus()});
+    if (const std::string verdict = m_verdict.GetSummary(); !verdict.empty())
+      set("verdict", "Verdict: " + verdict);
+  }
   if (advancedSettings->m_videoDebugSystem)
   {
     const std::string systemInfo = m_systemInfo.GetSystemSummary();
@@ -378,7 +390,8 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
                       "decoder=" + info.decoder,
                       "hdr=" + info.hdr,
                       "network=" + info.network,
-                      "audioout=" + info.audioOutput};
+                      "audioout=" + info.audioOutput,
+                      "verdict=" + m_verdict.GetSummary()};
     for (std::string& value : m_recordValues)
     {
       value = StripAss(value);

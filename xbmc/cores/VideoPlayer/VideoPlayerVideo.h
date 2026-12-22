@@ -84,6 +84,7 @@ public:
   void SetSpeed(int iSpeed) override;
   std::string GetContentGeometryInfo() override { return m_liveGeometry.GetDebugInfo(); }
   std::string GetDecoderInfo() override;
+  DEBUG_INFO_DECODER GetDecoderState() override;
   std::string GetHdrInfo() override;
 
   // classes

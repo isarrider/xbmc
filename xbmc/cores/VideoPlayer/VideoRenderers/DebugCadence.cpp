@@ -8,6 +8,7 @@
 
 #include "DebugCadence.h"
 
+#include "DebugInfo.h"
 #include "utils/StringUtils.h"
 
 #include <algorithm>
@@ -76,7 +77,10 @@ void CDebugCadence::NewPicture(float fps, float refreshRate)
   }
   m_lastRefreshes = refreshes;
   if (off)
+  {
     m_offPattern.push_back(now);
+    ++m_offPatternTotal;
+  }
   while (!m_offPattern.empty() && now - m_offPattern.front() > WINDOW)
     m_offPattern.pop_front();
 }
@@ -109,6 +113,27 @@ std::string CDebugCadence::GetSummary() const
       std::chrono::duration_cast<std::chrono::seconds>(WINDOW).count());
 }
 
+DEBUG_INFO_CADENCE CDebugCadence::GetState() const
+{
+  DEBUG_INFO_CADENCE state;
+  if (!m_measured)
+    return state;
+
+  using Match = DEBUG_INFO_CADENCE::Match;
+  const float ratio = m_refreshRate / m_fps;
+  const Pattern pattern = GetPattern(ratio);
+  if (pattern.low == 0 || pattern.low != pattern.high)
+    state.match = Match::NONE;
+  else
+    state.match = std::abs(ratio - static_cast<float>(pattern.low)) / ratio < MATCH_TOLERANCE
+                      ? Match::EXACT
+                      : Match::CLOSE;
+  state.fps = m_fps;
+  state.refreshRate = m_refreshRate;
+  state.offPattern = m_offPatternTotal;
+  return state;
+}
+
 void CDebugCadence::Reset()
 {
   m_last = {};
@@ -116,5 +141,6 @@ void CDebugCadence::Reset()
   m_refreshRate = 0.0f;
   m_lastRefreshes = 0;
   m_measured = false;
+  m_offPatternTotal = 0;
   m_offPattern.clear();
 }

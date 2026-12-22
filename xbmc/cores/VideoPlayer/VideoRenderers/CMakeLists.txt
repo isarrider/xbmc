@@ -19,7 +19,8 @@ set(SOURCES BaseRenderer.cpp
             DebugRenderer.cpp
             DebugSyncGraph.cpp
             DebugSystemInfo.cpp
-            DebugThreadUsage.cpp)
+            DebugThreadUsage.cpp
+            DebugVerdict.cpp)
 
 set(HEADERS BaseRenderer.h
             ColorManager.h
@@ -45,7 +46,8 @@ set(HEADERS BaseRenderer.h
             DebugRenderer.h
             DebugSyncGraph.h
             DebugSystemInfo.h
-            DebugThreadUsage.h)
+            DebugThreadUsage.h
+            DebugVerdict.h)
 
 if(CORE_SYSTEM_NAME STREQUAL windows OR CORE_SYSTEM_NAME STREQUAL windowsstore)
   list(APPEND SOURCES WinRenderer.cpp

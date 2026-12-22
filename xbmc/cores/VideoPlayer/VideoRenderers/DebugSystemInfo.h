@@ -56,6 +56,12 @@ public:
   std::string GetSystemSummary() const;
   //! e.g. "3.2 ms (cpu 2.4), max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
   std::string GetFrameSummary() const;
+  //! Frames that missed a refresh since the overlay was opened
+  int GetLateFrames() const { return m_lateTotal; }
+  //! The slowest frame of the last second in ms
+  float GetSlowestFrame() const { return m_current.maxMs; }
+  //! Android's thermal status, negative if not known
+  int GetThermalStatus() const { return m_readings.thermalStatus; }
   //! The overlay's own time per frame on the render thread, i.e. what it adds to the frame times,
   //! empty if not known yet
   std::string GetOverlaySummary() const;

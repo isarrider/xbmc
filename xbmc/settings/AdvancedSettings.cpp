@@ -270,12 +270,16 @@ void CAdvancedSettings::ApplyPlayerDebugPreset(int preset)
   // Line options: 0 Audio, 1 Video, 2 Player, 3 Frame sizes, 4 Cores, 5 System, 6 Frames,
   // 7 Threads, 8 VSync, 9 Content geometry, 10 Overlay, 11 Background, 12 Renderer, 13 Cadence,
   // 14 Decoder, 15 HDR, 16 Network,
-  // 18 Audio output
-  static const std::array<Preset, 4> presets = {{
+  // 17 Verdict, 18 Audio output
+  static const std::array<Preset, 5> presets = {{
       {{0, 1, 2, 8}, 0, false, false}, // Basic
-      {{0, 1, 2, 16, 4, 5, 6, 13, 14, 10, 11, 7, 8}, 2, true, false}, // Performance
-      {{0, 1, 2, 16, 3, 6, 10, 8}, 0, false, true}, // Bitrate
-      {{0, 18, 1, 2, 16, 3, 4, 5, 6, 13, 14, 10, 11, 7, 8, 9, 15, 12}, 2, true, true}, // Everything
+      {{17, 0, 1, 2, 16, 4, 5, 6, 13, 14, 10, 11, 7, 8}, 2, true, false}, // Performance
+      {{17, 0, 1, 2, 16, 3, 6, 10, 8}, 0, false, true}, // Bitrate
+      {{17, 0, 18, 1, 2, 16, 3, 4, 5, 6, 13, 14, 10, 11, 7, 8, 9, 15, 12},
+       2,
+       true,
+       true}, // Everything
+      {{17}, 0, false, false}, // Verdict
   }};
   if (preset < 1 || preset > static_cast<int>(presets.size()))
     return;
