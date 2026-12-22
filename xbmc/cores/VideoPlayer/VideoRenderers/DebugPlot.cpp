@@ -31,7 +31,7 @@ constexpr float TOTAL_WIDTH = 30.0f;
 constexpr float FONT = 2.0f;
 
 //! 5x7 pixel glyphs, one row per entry, bit 4 is the left column
-constexpr std::string_view GLYPH_CHARS = "0123456789+-/AVmsfixed.%CachMb";
+constexpr std::string_view GLYPH_CHARS = "0123456789+-/AVmsfixed.%CachMbo";
 constexpr int GLYPH_WIDTH = 5;
 constexpr int GLYPH_HEIGHT = 7;
 constexpr std::array<std::array<uint8_t, GLYPH_HEIGHT>, GLYPH_CHARS.size()> GLYPHS = {{
@@ -65,6 +65,7 @@ constexpr std::array<std::array<uint8_t, GLYPH_HEIGHT>, GLYPH_CHARS.size()> GLYP
     {0x10, 0x10, 0x16, 0x19, 0x11, 0x11, 0x11}, // h
     {0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}, // M
     {0x10, 0x10, 0x1E, 0x11, 0x11, 0x11, 0x1E}, // b
+    {0x00, 0x00, 0x0E, 0x11, 0x11, 0x11, 0x0E}, // o
 }};
 constexpr float LABEL_WIDTH = 3 * (GLYPH_WIDTH + 1) * FONT;
 
