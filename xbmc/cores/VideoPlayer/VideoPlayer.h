@@ -691,6 +691,10 @@ protected:
 
   ECacheState  m_caching;
   XbmcThreads::EndTime<> m_cachingTimer;
+  // For the debug overlay: when the running seek began, and how long the last one took in ms until
+  // playback went on, negative before the first
+  std::optional<std::chrono::steady_clock::time_point> m_debugSeekStart;
+  std::atomic<int> m_debugSeekTime{-1};
 
   //! SuspendReason bits. Changed under m_suspendSection, from the player and windowing threads.
   std::atomic<unsigned> m_suspendReasons{0};

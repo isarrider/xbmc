@@ -1477,6 +1477,8 @@ void CVideoPlayer::Prepare()
   // A file opened in place reaches here without OnStartup, so the previous item's selection
   // must be forgotten before its streams open.
   ForgetSubtitleSelection();
+  m_debugSeekStart.reset();
+  m_debugSeekTime = -1;
 
   CFFmpegLog::SetLogLevel(1);
   SetPlaySpeed(DVD_PLAYSPEED_NORMAL);
@@ -2481,6 +2483,16 @@ void CVideoPlayer::HandlePlaySpeed()
     }
   }
 
+  if (m_debugSeekStart && m_caching == CACHESTATE_DONE &&
+      (m_CurrentVideo.id < 0 || m_CurrentVideo.syncState == IDVDStreamPlayer::SYNC_INSYNC) &&
+      (m_CurrentAudio.id < 0 || m_CurrentAudio.syncState == IDVDStreamPlayer::SYNC_INSYNC))
+  {
+    m_debugSeekTime = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now() - *m_debugSeekStart)
+                                           .count());
+    m_debugSeekStart.reset();
+  }
+
   // sync streams to clock
   if ((m_CurrentVideo.syncState == IDVDStreamPlayer::SYNC_WAITSYNC) ||
       (m_CurrentAudio.syncState == IDVDStreamPlayer::SYNC_WAITSYNC))
@@ -3376,6 +3388,7 @@ void CVideoPlayer::HandleMessages()
       {
         m_processInfo->SeekFinished(0);
         SetCaching(CACHESTATE_FLUSH);
+        m_debugSeekStart = std::chrono::steady_clock::now();
       }
 
       double start = DVD_NOPTS_VALUE;
@@ -3485,6 +3498,7 @@ void CVideoPlayer::HandleMessages()
       KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
       m_processInfo->SeekFinished(0);
       SetCaching(CACHESTATE_FLUSH);
+      m_debugSeekStart = std::chrono::steady_clock::now();
 
       CDVDMsgPlayerSeekChapter& msg(*std::static_pointer_cast<CDVDMsgPlayerSeekChapter>(pMsg));
       double start = DVD_NOPTS_VALUE;
@@ -4330,6 +4344,8 @@ void CVideoPlayer::GetGeneralInfo(std::string& strGeneralInfo)
     }
 
     strGeneralInfo = StringUtils::Format("Player: a/v:{: 6.3f}, {}", dDiff, strBuf);
+    if (const int seekTime = m_debugSeekTime; seekTime >= 0)
+      strGeneralInfo += StringUtils::Format(", last seek {:.1f} s", seekTime / 1000.0);
   }
 }
 
