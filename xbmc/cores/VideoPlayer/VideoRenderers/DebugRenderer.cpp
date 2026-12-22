@@ -423,7 +423,15 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   const auto add = [&text](std::vector<Line*>& group, bool upwards, std::string_view prefix)
   {
     if (upwards)
+    {
       std::ranges::reverse(group);
+      // At the bottom, these are the lowest: Verdict, Audio, Audio output, HDR
+      static constexpr std::array<unsigned int, 4> LOWEST = {VERDICT_LINE, 0, 18, 15};
+      std::ranges::stable_sort(group, {},
+                               [](const Line* line) {
+                                 return std::ranges::find(LOWEST, line->option) - LOWEST.begin();
+                               });
+    }
     for (Line* line : group)
     {
       std::vector<std::string> parts = StringUtils::Split(line->text, '\n');
