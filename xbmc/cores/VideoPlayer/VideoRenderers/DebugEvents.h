@@ -29,9 +29,10 @@ enum class Graph
 {
   FRAME_SIZES,
   FRAME_TIMES,
+  AUDIO_SYNC,
 };
 
-inline std::array<std::atomic<uint8_t>, 2> g_pending{};
+inline std::array<std::atomic<uint8_t>, 3> g_pending{};
 
 //! From any thread
 inline void Raise(Event event)

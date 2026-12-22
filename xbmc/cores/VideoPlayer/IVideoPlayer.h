@@ -9,6 +9,7 @@
 #pragma once
 
 #include "DVDClock.h"
+#include "VideoRenderers/DebugInfo.h"
 
 #include <string>
 #include <utility>
@@ -133,6 +134,8 @@ public:
   virtual bool IsPassthrough() const = 0;
   virtual float GetDynamicRangeAmplification() const = 0;
   virtual bool IsEOS() { return false; }
+  //! The audio's sync error for the debug overlay
+  virtual DEBUG_INFO_AUDIO_SYNC GetSyncInfo() const { return {}; }
   //! The next audio this player outputs starts a playback
   virtual void OnPlaybackStart() {}
 };

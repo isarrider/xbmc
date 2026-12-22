@@ -218,6 +218,8 @@ void CVideoPlayerAudio::UpdatePlayerInfo()
   info.queueLevel = std::min(99, m_messageQueue.GetLevel());
   info.syncType = m_synctype;
   info.disconAdjustCounter = m_disconAdjustCounter;
+  info.syncError = m_audioSink.GetSyncError();
+  info.correctedError = m_disconAdjustError;
   if (m_synctype == SYNC_RESAMPLE)
     info.resampleRatio = m_audioSink.GetResampleRatio();
   info.passthrough = m_pAudioCodec && m_pAudioCodec->NeedPassthrough();
@@ -601,6 +603,7 @@ bool CVideoPlayerAudio::ProcessDecoderOutput(DVDAudioFrame &audioframe)
       {
         m_audioSink.SetSyncErrorCorrection(-correction);
         m_disconAdjustCounter++;
+        m_disconAdjustError = syncerror;
       }
     }
   }
@@ -770,6 +773,19 @@ std::string CVideoPlayerAudio::GetPlayerInfo()
     stream << ", rr:" << std::fixed << std::setprecision(5) << 1.0 / info.resampleRatio;
 
   return stream.str();
+}
+
+DEBUG_INFO_AUDIO_SYNC CVideoPlayerAudio::GetSyncInfo() const
+{
+  std::unique_lock lock(m_info_section);
+  DEBUG_INFO_AUDIO_SYNC sync;
+  if (m_info.syncError != 0.0)
+    sync.errorMs = static_cast<float>(DVD_TIME_TO_MSEC(m_info.syncError));
+  if (m_info.syncType == SYNC_DISCON)
+    sync.limitMs = static_cast<float>(m_disconAdjustTimeMs);
+  sync.corrections = m_info.disconAdjustCounter;
+  sync.correctedMs = static_cast<float>(DVD_TIME_TO_MSEC(m_info.correctedError));
+  return sync;
 }
 
 int CVideoPlayerAudio::GetAudioChannels()

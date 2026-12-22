@@ -259,6 +259,7 @@ void CDebugRenderer::Dispose()
   m_frameGraph.Reset();
   m_coreUsage.Reset();
   m_systemInfo.Reset();
+  m_syncGraph.Reset();
   m_overlayRenderer.Flush();
   m_overlayRenderer.ResetStyle();
   m_overlayRenderer.ResetText();
@@ -326,6 +327,9 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   }
 
   m_systemGraph = advancedSettings->m_videoDebugSystemGraph;
+  m_showSyncGraph = advancedSettings->m_videoDebugSyncGraph;
+  if (m_showSyncGraph)
+    m_syncGraph.Update(info.audioSync);
   const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || m_recording;
   // The Overlay and Background lines are summed up once a second there too
   constexpr unsigned int OVERLAY_LINES = (1u << 10) | (1u << 11);
@@ -431,6 +435,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
   m_showFrameGraph = false;
   m_coreGraph = CDebugCoreUsage::Graph::OFF;
   m_systemGraph = false;
+  m_showSyncGraph = false;
 
   SetLines({video.videoSource, video.metaPrim, video.metaLight, video.shader, video.render,
             render.renderFlags, render.videoOutput});
@@ -509,31 +514,40 @@ CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view
     m_framesDraw = m_systemInfo.DrawTime();
     m_framesDrawCpu = m_systemInfo.DrawCpuTime();
   }
+  if (m_showSyncGraph)
+  {
+    float used = 0.0f;
+    for (const CSize& above : {layout.cores, layout.frames})
+      used += above.Height() > 0.0f ? above.Height() + layout.margin : 0.0f;
+    const auto start = std::chrono::steady_clock::now();
+    layout.sync = m_syncGraph.Prepare(view, size, scale, view.Height() - used - 2 * layout.margin);
+    // Counted with the frame time graphic
+    m_framesTime += std::chrono::steady_clock::now() - start;
+  }
   layout.redrawn = (layout.cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
-                   (layout.frames.Width() > 0.0f && m_systemInfo.Redrew());
+                   (layout.frames.Width() > 0.0f && m_systemInfo.Redrew()) ||
+                   (layout.sync.Width() > 0.0f && m_syncGraph.Redrew());
   return layout;
 }
 
 void CDebugRenderer::RenderGraphics(const CRect& view, const GraphicsLayout& layout)
 {
-  const CSize& cores = layout.cores;
-  const CSize& frames = layout.frames;
-  if (cores.Width() <= 0.0f && frames.Width() <= 0.0f)
-    return;
-
   const float margin = layout.margin;
-  const float gap = cores.Height() > 0.0f && frames.Height() > 0.0f ? margin : 0.0f;
-  float y = layout.bottom ? view.y2 - margin - (cores.Height() + gap + frames.Height())
-                          : view.y1 + margin;
-  const auto x = [&](float width)
-  { return layout.right ? view.x2 - margin - width : view.x1 + margin; };
-  if (cores.Width() > 0.0f)
+  float height = 0.0f;
+  for (const CSize& graphic : {layout.cores, layout.frames, layout.sync})
+    height += graphic.Height() > 0.0f ? graphic.Height() + margin : 0.0f;
+
+  float y = layout.bottom ? view.y2 - height : view.y1 + margin;
+  const auto render = [&](const auto& graphic, const CSize& size)
   {
-    m_coreUsage.RenderAt({x(cores.Width()), y});
-    y += cores.Height() + gap;
-  }
-  if (frames.Width() > 0.0f)
-    m_systemInfo.RenderAt({x(frames.Width()), y});
+    if (size.Width() <= 0.0f)
+      return;
+    graphic.RenderAt({layout.right ? view.x2 - margin - size.Width() : view.x1 + margin, y});
+    y += size.Height() + margin;
+  };
+  render(m_coreUsage, layout.cores);
+  render(m_systemInfo, layout.frames);
+  render(m_syncGraph, layout.sync);
 }
 
 void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
