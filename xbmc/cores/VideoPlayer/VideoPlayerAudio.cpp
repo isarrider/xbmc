@@ -864,7 +864,7 @@ std::string CVideoPlayerAudio::GetOutputInfo()
     if (sourceRate > 0 && sourceRate != static_cast<int>(rate))
       text += StringUtils::Format(", resampled from {:g} kHz", sourceRate / 1000.0);
   }
-  return text + StringUtils::Format(" · delay {:.0f} ms", DVD_TIME_TO_MSEC(info.delay));
+  return text + StringUtils::Format(" · delay {} ms", DVD_TIME_TO_MSEC(info.delay));
 }
 
 int CVideoPlayerAudio::GetAudioChannels()
