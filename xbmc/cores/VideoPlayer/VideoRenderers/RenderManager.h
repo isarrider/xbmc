@@ -10,6 +10,7 @@
 
 #include "DVDClock.h"
 #include "DebugCadence.h"
+#include "DebugNetwork.h"
 #include "DebugRecorder.h"
 #include "DebugRenderer.h"
 #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h"
@@ -270,6 +271,7 @@ protected:
   static std::string RecordedWindows();
   CDebugRecorder m_debugRecorder;
   CDebugCadence m_debugCadence;
+  CDebugNetwork m_debugNetwork;
   XbmcThreads::EndTime<> m_recordSecondTimer;
   std::string m_recordSettings; //!< the settings as last recorded
   bool m_recordNewPicture{false}; //!< a new picture was picked since the last recorded frame

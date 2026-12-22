@@ -8,6 +8,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@ struct DEBUG_INFO_PLAYER
   std::string cadence; //!< refreshes per picture against the expected pattern, empty if unknown
   std::string decoder; //!< the video decoder and the wait for it per picture, empty without video
   std::string hdr; //!< the HDR format and where it goes, two lines, empty without video
+  std::string network; //!< the source's speed, empty without a file cache
   //! The Video Debug Info's lines, separated by newlines, only filled when its line is shown
   std::string renderer;
   // For the debug recorder
@@ -29,6 +31,11 @@ struct DEBUG_INFO_PLAYER
   double cacheLevel{0.0}; //!< 0 to 1
   double cacheTime{0.0}; //!< seconds of playback in the cache
   uint32_t readRate{0}; //!< average read rate in bytes per second, 0 if not known
+  // For the network line
+  uint64_t sourceBytes{0}; //!< read from the file's source, 0 without a file cache
+  std::chrono::nanoseconds sourceReadTime{0}; //!< spent in those reads
+  double fileRate{0.0}; //!< the file's average in bytes per second, 0 if not known
+  bool cacheFull{false}; //!< or read to the end of the file
 };
 
 struct DEBUG_INFO_VIDEO

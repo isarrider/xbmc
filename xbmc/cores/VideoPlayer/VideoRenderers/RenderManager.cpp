@@ -830,6 +830,15 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
           // Fed in FrameMove(), which runs on the render thread too
           info.cadence = m_debugCadence.GetSummary();
 
+          if (info.sourceBytes > 0)
+          {
+            m_debugNetwork.Update(info.sourceBytes, info.sourceReadTime, info.cacheFull,
+                                  info.fileRate);
+            info.network = m_debugNetwork.GetSummary();
+          }
+          else
+            m_debugNetwork.Reset();
+
           timePart(&FrameRecord::gatherPlayer);
 
           if (CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoDebugGraph)
