@@ -13,6 +13,8 @@
 #include <deque>
 #include <string>
 
+struct DEBUG_INFO_NETWORK;
+
 //! How fast the file cache's source, e.g. an SMB share, delivers the file, against the rate the
 //! file is played at
 class CDebugNetwork
@@ -32,6 +34,8 @@ public:
   //! e.g. "212 Mb/s, lowest 148 in 60 s · file needs 26.3 Mb/s · reading 12% of the time", empty
   //! before the first measurement
   std::string GetSummary() const;
+  //! The same as values, with the lowest speed of the last 10 s
+  DEBUG_INFO_NETWORK GetState() const;
   void Reset();
 
 private:

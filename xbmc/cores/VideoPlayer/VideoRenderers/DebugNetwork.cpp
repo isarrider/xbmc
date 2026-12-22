@@ -8,6 +8,7 @@
 
 #include "DebugNetwork.h"
 
+#include "DebugInfo.h"
 #include "utils/StringUtils.h"
 
 #include <algorithm>
@@ -18,6 +19,7 @@ using namespace std::chrono_literals;
 namespace
 {
 constexpr auto WINDOW = 60s;
+constexpr auto STATE_WINDOW = 10s;
 constexpr auto MEASURE_TIME = 1s;
 // Less than this says little about the speed
 constexpr uint64_t MEASURE_BYTES = 256 * 1024;
@@ -102,6 +104,24 @@ std::string CDebugNetwork::GetSummary() const
         StringUtils::Format("{}{}no data for {:.0f} s{}", text.empty() ? "" : " · ", ASS_HIGH,
                             std::chrono::duration<double>(m_now - m_lastData).count(), ASS_RESET);
   return text;
+}
+
+DEBUG_INFO_NETWORK CDebugNetwork::GetState() const
+{
+  DEBUG_INFO_NETWORK state;
+  state.cached = m_started;
+  state.fileRate = m_fileRate;
+  if (!m_measurements.empty())
+    state.rate = m_measurements.back().rate;
+  for (const Measurement& measurement : m_measurements)
+  {
+    if (m_now - measurement.time <= STATE_WINDOW &&
+        (state.lowestRate <= 0.0 || measurement.rate < state.lowestRate))
+      state.lowestRate = measurement.rate;
+  }
+  if (m_started && m_now - m_lastData > STALL_TIME)
+    state.stalledSeconds = std::chrono::duration<double>(m_now - m_lastData).count();
+  return state;
 }
 
 void CDebugNetwork::Reset()

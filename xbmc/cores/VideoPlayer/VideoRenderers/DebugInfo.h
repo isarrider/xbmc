@@ -24,6 +24,16 @@ struct DEBUG_INFO_AUDIO_SYNC
   float correctedMs{0.0f}; //!< the error of the last correction
 };
 
+//! The speeds are in bytes per second and 0 if not known
+struct DEBUG_INFO_NETWORK
+{
+  bool cached{false}; //!< the file is read through a file cache, without one nothing is known
+  double rate{0.0}; //!< the source's speed in the last measurement
+  double lowestRate{0.0}; //!< in the last seconds
+  double fileRate{0.0}; //!< the file's average
+  double stalledSeconds{0.0}; //!< without data although the cache has room
+};
+
 struct DEBUG_INFO_PLAYER
 {
   std::string audio;
@@ -36,6 +46,7 @@ struct DEBUG_INFO_PLAYER
   std::string decoder; //!< the video decoder and the wait for it per picture, empty without video
   std::string hdr; //!< the HDR format and where it goes, two lines, empty without video
   std::string network; //!< the source's speed, empty without a file cache
+  DEBUG_INFO_NETWORK networkState;
   //! The Video Debug Info's lines, separated by newlines, only filled when its line is shown
   std::string renderer;
   // For the debug recorder
