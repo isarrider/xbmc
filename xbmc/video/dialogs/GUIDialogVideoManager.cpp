@@ -61,8 +61,10 @@ CGUIDialogVideoManager::CGUIDialogVideoManager(int windowId)
     m_videoAssetsList(std::make_unique<CFileItemList>()),
     m_selectedVideoAsset(std::make_shared<CFileItem>())
 {
-  m_loadType = KEEP_IN_MEMORY;
+  SetLoadType(KEEP_IN_MEMORY);
 }
+
+CGUIDialogVideoManager::~CGUIDialogVideoManager() = default;
 
 bool CGUIDialogVideoManager::OnMessage(CGUIMessage& message)
 {

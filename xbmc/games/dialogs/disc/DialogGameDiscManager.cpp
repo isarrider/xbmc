@@ -38,8 +38,10 @@ CDialogGameDiscManager::CDialogGameDiscManager()
     m_discGame(std::make_unique<CDiscManagerGame>())
 {
   // Initialize CGUIWindow
-  m_loadType = KEEP_IN_MEMORY;
+  SetLoadType(KEEP_IN_MEMORY);
 }
+
+CDialogGameDiscManager::~CDialogGameDiscManager() = default;
 
 void CDialogGameDiscManager::OnInitWindow()
 {

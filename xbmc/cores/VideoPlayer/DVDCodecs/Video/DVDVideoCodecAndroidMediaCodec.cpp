@@ -54,6 +54,7 @@
 #include <androidjni/MediaCodecInfo.h>
 #include <androidjni/MediaCodecList.h>
 #include <androidjni/MediaCrypto.h>
+#include <androidjni/PackageManager.h>
 #include <androidjni/Surface.h>
 #include <androidjni/SurfaceTexture.h>
 #include <androidjni/UUID.h>
@@ -375,6 +376,18 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
       hints.profile, hints.ptsinvalid, hints.codec_tag, hints.extradata.GetSize());
 
   m_render_surface = CServiceBroker::GetSettingsComponent()->GetSettings()->GetBool(CSettings::SETTING_VIDEOPLAYER_USEMEDIACODECSURFACE);
+
+  // Many TVs ignore the rotation that MediaCodec applies to the video surface.
+  // Without the surface, the renderer rotates the picture itself.
+  // Encrypted streams keep the surface, as secure decoders can only output to one.
+  if (m_render_surface && hints.orientation != 0 && !hints.cryptoSession &&
+      CXBMCApp::Get().GetPackageManager().hasSystemFeature(CJNIPackageManager::FEATURE_LEANBACK))
+  {
+    CLog::LogF(LOGINFO, "Video is rotated by {} degrees, not using MediaCodec (Surface)",
+               hints.orientation);
+    m_render_surface = false;
+  }
+
   m_state = MEDIACODEC_STATE_UNINITIALIZED;
   m_codecControlFlags = 0;
   m_hints = hints;
@@ -958,6 +971,7 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
 
 FAIL:
   m_InstanceGuard.exchange(false);
+  ReleaseSurfaceTexture();
   if (m_crypto)
   {
     delete m_crypto;
@@ -1339,8 +1353,10 @@ void CDVDVideoCodecAndroidMediaCodec::Reset()
 
 bool CDVDVideoCodecAndroidMediaCodec::Reconfigure(CDVDStreamInfo &hints)
 {
-  // The codec and the bitstream converter are set up with the SPS/PPS of the extradata
-  if (m_hints.Equal(hints, CDVDStreamInfo::COMPARE_ALL & ~CDVDStreamInfo::COMPARE_ID))
+  // The codec and the bitstream converter are set up with the SPS/PPS of the extradata.
+  // The rotation is applied at configure time and Equal() does not compare it.
+  if (m_hints.orientation == hints.orientation &&
+      m_hints.Equal(hints, CDVDStreamInfo::COMPARE_ALL & ~CDVDStreamInfo::COMPARE_ID))
   {
     CLog::Log(LOGDEBUG, "CDVDVideoCodecAndroidMediaCodec::Reconfigure: true");
     m_hints = hints;
@@ -1583,34 +1599,40 @@ std::vector<uint8_t> CDVDVideoCodecAndroidMediaCodec::GetHDRStaticMetadata()
     // for more information, see CTA+861.3-A standard document
     static const double MAX_CHROMATICITY = 50000;
     static const double MAX_LUMINANCE = 10000;
-    metadata.resize(25);
-    metadata[0] = 0;
-    unsigned short* data = reinterpret_cast<unsigned short*>(&metadata[1]);
-    data[0] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[0][0]) * MAX_CHROMATICITY + 0.5);
-    data[1] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[0][1]) * MAX_CHROMATICITY + 0.5);
-    data[2] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[1][0]) * MAX_CHROMATICITY + 0.5);
-    data[3] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[1][1]) * MAX_CHROMATICITY + 0.5);
-    data[4] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[2][0]) * MAX_CHROMATICITY + 0.5);
-    data[5] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->display_primaries[2][1]) * MAX_CHROMATICITY + 0.5);
-    data[6] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->white_point[0]) * MAX_CHROMATICITY + 0.5);
-    data[7] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->white_point[1]) * MAX_CHROMATICITY + 0.5);
-    data[8] = static_cast<unsigned short>(av_q2d(m_hints.masteringMetadata->max_luminance) + 0.5);
-    data[9] = static_cast<unsigned short>(
-        av_q2d(m_hints.masteringMetadata->min_luminance) * MAX_LUMINANCE + 0.5);
+    metadata.resize(25, 0);
+    uint16_t data[12]{};
+    if (m_hints.masteringMetadata->has_primaries)
+    {
+      data[0] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[0][0]) * MAX_CHROMATICITY + 0.5);
+      data[1] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[0][1]) * MAX_CHROMATICITY + 0.5);
+      data[2] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[1][0]) * MAX_CHROMATICITY + 0.5);
+      data[3] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[1][1]) * MAX_CHROMATICITY + 0.5);
+      data[4] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[2][0]) * MAX_CHROMATICITY + 0.5);
+      data[5] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->display_primaries[2][1]) * MAX_CHROMATICITY + 0.5);
+      data[6] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->white_point[0]) * MAX_CHROMATICITY + 0.5);
+      data[7] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->white_point[1]) * MAX_CHROMATICITY + 0.5);
+    }
+    if (m_hints.masteringMetadata->has_luminance)
+    {
+      data[8] = static_cast<uint16_t>(av_q2d(m_hints.masteringMetadata->max_luminance) + 0.5);
+      data[9] = static_cast<uint16_t>(
+          av_q2d(m_hints.masteringMetadata->min_luminance) * MAX_LUMINANCE + 0.5);
+    }
     // we can have HDR content that does not provide content light level metadata
     if (m_hints.contentLightMetadata)
     {
-      data[10] = static_cast<unsigned short>(m_hints.contentLightMetadata->MaxCLL);
-      data[11] = static_cast<unsigned short>(m_hints.contentLightMetadata->MaxFALL);
+      data[10] = static_cast<uint16_t>(m_hints.contentLightMetadata->MaxCLL);
+      data[11] = static_cast<uint16_t>(m_hints.contentLightMetadata->MaxFALL);
     }
+    memcpy(metadata.data() + 1, data, sizeof(data));
   }
   return metadata;
 }
