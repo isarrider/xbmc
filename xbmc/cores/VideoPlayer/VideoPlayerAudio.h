@@ -59,6 +59,7 @@ public:
 
   std::string GetPlayerInfo() override;
   DEBUG_INFO_AUDIO_SYNC GetSyncInfo() const override;
+  std::string GetOutputInfo() override;
   int GetAudioChannels() override;
 
   double GetCurrentPts() override
@@ -128,6 +129,7 @@ protected:
     int disconAdjustCounter = 0;
     double syncError = 0.0; //!< 0 while none is measured
     double correctedError = 0.0;
+    double delay = 0.0; //!< until a packet added now is heard
     bool passthrough = false;
   };
 

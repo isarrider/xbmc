@@ -136,6 +136,8 @@ public:
   virtual bool IsEOS() { return false; }
   //! The audio's sync error for the debug overlay
   virtual DEBUG_INFO_AUDIO_SYNC GetSyncInfo() const { return {}; }
+  //! What goes to the audio device, for the debug overlay
+  virtual std::string GetOutputInfo() { return {}; }
   //! The next audio this player outputs starts a playback
   virtual void OnPlaybackStart() {}
 };

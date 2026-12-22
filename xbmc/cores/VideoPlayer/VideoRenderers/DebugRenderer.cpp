@@ -291,6 +291,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   };
   std::vector<Line> lines = {
       {"audio", 0, info.audio, true},
+      {"audiooutput", 18, info.audioOutput.empty() ? "" : "Audio out: " + info.audioOutput, false},
       {"video", 1, info.video, true},
       {"player", 2, info.player, true},
       {"network", 16, info.network.empty() ? "" : "Network: " + info.network, false},
@@ -372,7 +373,8 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
                       "cadence=" + info.cadence,
                       "decoder=" + info.decoder,
                       "hdr=" + info.hdr,
-                      "network=" + info.network};
+                      "network=" + info.network,
+                      "audioout=" + info.audioOutput};
     for (std::string& value : m_recordValues)
     {
       value = StripAss(value);

@@ -29,6 +29,7 @@ struct DEBUG_INFO_PLAYER
   std::string audio;
   std::string video;
   std::string player;
+  std::string audioOutput; //!< what goes to the audio device, empty without audio
   std::string vsync;
   std::string contentGeometry; //!< served rect, source and live gate state; empty without video
   std::string cadence; //!< refreshes per picture against the expected pattern, empty if unknown
