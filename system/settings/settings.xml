@@ -2992,6 +2992,11 @@
           <default>false</default>
           <control type="toggle" />
         </setting>
+        <setting id="playerdebug.syncgraph" type="boolean" label="39791" help="39792">
+          <level>3</level>
+          <default>false</default>
+          <control type="toggle" />
+        </setting>
       </group>
       <group id="5" label="39705">
         <setting id="playerdebug.framesizegraph" type="boolean" label="39753" help="39754">

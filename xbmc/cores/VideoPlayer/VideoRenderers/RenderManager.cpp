@@ -1079,18 +1079,19 @@ void CRenderManager::UpdateRecording()
 
   const std::string settings = StringUtils::Format(
       "settings: lines={:#x} graph={} scale={} mode={} height={}% frametypes={} audio={} "
-      "cpugraph={} frametimegraph={} threads={} cores={} system={} frames={} textsize={}% "
+      "cpugraph={} frametimegraph={} syncgraph={} threads={} cores={} system={} frames={} "
+      "textsize={}% "
       "textpos={} graphicssize={}% graphicspos={}",
       advancedSettings->m_videoDebugLines, advancedSettings->m_videoDebugGraph,
       advancedSettings->m_videoDebugGraphLogScale ? "log" : "lin",
       advancedSettings->m_videoDebugGraphSweep ? "sweep" : "scroll",
       advancedSettings->m_videoDebugGraphHeight, advancedSettings->m_videoDebugGraphFrameTypes,
       advancedSettings->m_videoDebugGraphAudio, advancedSettings->m_videoDebugThreadsGraph,
-      advancedSettings->m_videoDebugSystemGraph, advancedSettings->m_videoDebugThreads,
-      advancedSettings->m_videoDebugThreadsCores, advancedSettings->m_videoDebugSystem,
-      advancedSettings->m_videoDebugFrames, advancedSettings->m_videoDebugTextSize,
-      advancedSettings->m_videoDebugTextPosition, advancedSettings->m_videoDebugGraphicsSize,
-      advancedSettings->m_videoDebugGraphicsPosition);
+      advancedSettings->m_videoDebugSystemGraph, advancedSettings->m_videoDebugSyncGraph,
+      advancedSettings->m_videoDebugThreads, advancedSettings->m_videoDebugThreadsCores,
+      advancedSettings->m_videoDebugSystem, advancedSettings->m_videoDebugFrames,
+      advancedSettings->m_videoDebugTextSize, advancedSettings->m_videoDebugTextPosition,
+      advancedSettings->m_videoDebugGraphicsSize, advancedSettings->m_videoDebugGraphicsPosition);
 
   if (!m_debugRecorder.IsRecording())
   {
@@ -1164,6 +1165,10 @@ void CRenderManager::AddRecordedSecond(const DEBUG_INFO_PLAYER& info)
                           static_cast<double>(info.cacheBytes) / (1024 * 1024),
                           info.cacheLevel * 100, info.cacheTime),
       StringUtils::Format("read={:.1f}Mb/s", static_cast<double>(info.readRate) * 8 / 1e6),
+      StringUtils::Format(
+          "avsync={}ms/{} corrections",
+          info.audioSync.errorMs ? StringUtils::Format("{:+.1f}", *info.audioSync.errorMs) : "-",
+          info.audioSync.corrections),
       RecordedWindows(),
       "audio=" + info.audio,
       "vq=" + info.video,

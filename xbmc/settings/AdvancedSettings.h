@@ -209,6 +209,7 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
     bool m_videoDebugSystem;
     bool m_videoDebugFrames;
     bool m_videoDebugSystemGraph;
+    bool m_videoDebugSyncGraph;
     //! Player Debug Info lines to show, one bit per line in their default order
     unsigned int m_videoDebugLines;
     int m_videoDebugTextSize; //!< in %

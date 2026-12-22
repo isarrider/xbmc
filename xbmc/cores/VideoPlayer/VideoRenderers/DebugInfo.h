@@ -10,8 +10,19 @@
 
 #include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
+
+struct DEBUG_INFO_AUDIO_SYNC
+{
+  //! How far the audio is ahead of the player's clock, averaged over about a second, empty if not
+  //! measured
+  std::optional<float> errorMs;
+  float limitMs{0.0f}; //!< the error the player corrects its clock from, 0 if it doesn't
+  int corrections{0}; //!< since the audio stream was opened
+  float correctedMs{0.0f}; //!< the error of the last correction
+};
 
 struct DEBUG_INFO_PLAYER
 {
@@ -31,6 +42,7 @@ struct DEBUG_INFO_PLAYER
   double cacheLevel{0.0}; //!< 0 to 1
   double cacheTime{0.0}; //!< seconds of playback in the cache
   uint32_t readRate{0}; //!< average read rate in bytes per second, 0 if not known
+  DEBUG_INFO_AUDIO_SYNC audioSync;
   // For the network line
   uint64_t sourceBytes{0}; //!< read from the file's source, 0 without a file cache
   std::chrono::nanoseconds sourceReadTime{0}; //!< spent in those reads

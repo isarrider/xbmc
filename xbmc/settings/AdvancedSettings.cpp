@@ -213,6 +213,7 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugSystem = (m_videoDebugLines & (1u << 5)) != 0;
   m_videoDebugFrames = (m_videoDebugLines & (1u << 6)) != 0;
   m_videoDebugSystemGraph = settings.GetBool("playerdebug.frametimegraph");
+  m_videoDebugSyncGraph = settings.GetBool("playerdebug.syncgraph");
 
   m_videoDebugGraph = settings.GetBool("playerdebug.framesizegraph");
   m_videoDebugGraphLogScale = settings.GetInt("playerdebug.framesizescale") == 0;
@@ -246,8 +247,8 @@ void CAdvancedSettings::OnSettingChanged(const std::shared_ptr<const CSetting>& 
     // A setting of the preset changed by hand no longer matches it
     if (!m_applyingPlayerDebugPreset &&
         (settingId == SETTING_PLAYERDEBUG_LINES || settingId == "playerdebug.cpugraph" ||
-         settingId == "playerdebug.frametimegraph" || settingId == "playerdebug.framesizegraph" ||
-         settingId == "playerdebug.framesizetypes"))
+         settingId == "playerdebug.frametimegraph" || settingId == "playerdebug.syncgraph" ||
+         settingId == "playerdebug.framesizegraph" || settingId == "playerdebug.framesizetypes"))
       settings->SetInt("playerdebug.preset", 0);
   }
 }
@@ -283,6 +284,8 @@ void CAdvancedSettings::ApplyPlayerDebugPreset(int preset)
                     std::vector<CVariant>(values.lines.begin(), values.lines.end()));
   settings->SetInt("playerdebug.cpugraph", values.cpuGraph);
   settings->SetBool("playerdebug.frametimegraph", values.frameTimeGraph);
+  // Goes with the frame times, whose slow frames it may explain
+  settings->SetBool("playerdebug.syncgraph", values.frameTimeGraph);
   settings->SetBool("playerdebug.framesizegraph", values.frameSizeGraph);
   if (values.frameSizeGraph)
     settings->SetBool("playerdebug.framesizetypes", true);
@@ -329,15 +332,26 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
     m_handleMounting = true;
 
   settingsMgr.RegisterSettingsHandler(this, true);
-  settingsMgr.RegisterCallback(
-      this,
-      {CSettings::SETTING_DEBUG_SHOWLOGINFO, SETTING_PLAYERDEBUG_LINES, "playerdebug.textsize",
-       "playerdebug.textbackdrop", "playerdebug.textposition", "playerdebug.bottomlines",
-       "playerdebug.graphicssize", "playerdebug.graphicsposition", "playerdebug.preset",
-       "playerdebug.threadcount", "playerdebug.cpugraph", "playerdebug.frametimegraph",
-       "playerdebug.framesizegraph", "playerdebug.framesizescale", "playerdebug.framesizemode",
-       "playerdebug.framesizeheight", "playerdebug.framesizetypes", "playerdebug.framesizeaudio",
-       "playerdebug.record"});
+  settingsMgr.RegisterCallback(this, {CSettings::SETTING_DEBUG_SHOWLOGINFO,
+                                      SETTING_PLAYERDEBUG_LINES,
+                                      "playerdebug.textsize",
+                                      "playerdebug.textbackdrop",
+                                      "playerdebug.textposition",
+                                      "playerdebug.bottomlines",
+                                      "playerdebug.graphicssize",
+                                      "playerdebug.graphicsposition",
+                                      "playerdebug.preset",
+                                      "playerdebug.threadcount",
+                                      "playerdebug.cpugraph",
+                                      "playerdebug.frametimegraph",
+                                      "playerdebug.syncgraph",
+                                      "playerdebug.framesizegraph",
+                                      "playerdebug.framesizescale",
+                                      "playerdebug.framesizemode",
+                                      "playerdebug.framesizeheight",
+                                      "playerdebug.framesizetypes",
+                                      "playerdebug.framesizeaudio",
+                                      "playerdebug.record"});
 }
 
 void CAdvancedSettings::Uninitialize(CSettingsManager& settingsMgr)
@@ -424,6 +438,7 @@ void CAdvancedSettings::Initialize()
   m_videoDebugSystem = false;
   m_videoDebugFrames = false;
   m_videoDebugSystemGraph = false;
+  m_videoDebugSyncGraph = false;
   m_videoDebugLines = ~0u;
   m_videoDebugTextSize = 100;
   m_videoDebugTextBackdrop = 0;

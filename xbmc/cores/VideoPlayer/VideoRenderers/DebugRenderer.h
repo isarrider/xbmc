@@ -13,6 +13,7 @@
 #include "DebugFrameGraph.h"
 #include "DebugFrameTime.h"
 #include "DebugInfo.h"
+#include "DebugSyncGraph.h"
 #include "DebugSystemInfo.h"
 #include "DebugThreadUsage.h"
 #include "OverlayRenderer.h"
@@ -116,6 +117,8 @@ protected:
   CDebugCoreUsage::Graph m_coreGraph{CDebugCoreUsage::Graph::OFF};
   CDebugSystemInfo m_systemInfo{m_drawThread};
   bool m_systemGraph{false};
+  CDebugSyncGraph m_syncGraph{m_drawThread};
+  bool m_showSyncGraph{false};
   std::chrono::nanoseconds m_graphicsTime{0}; //!< of the last Render()
   //! Of the frame size, CPU and frame time graphics in the last Render(), each drawn and uploaded
   std::chrono::nanoseconds m_graphTime{0};
@@ -139,17 +142,18 @@ protected:
   std::vector<std::string> m_recordValues;
 
 private:
-  //! Where the CPU and frame time graphics go, stacked in the configured corner
+  //! Where the CPU, frame time and A/V sync graphics go, stacked in the configured corner
   struct GraphicsLayout
   {
     CSize cores;
     CSize frames;
+    CSize sync;
     float margin{0.0f};
     bool right{false};
     bool bottom{false};
     bool redrawn{false}; //!< whether a graphic was drawn again and uploaded
   };
-  //! Draw the CPU and frame time graphics again and upload them where they changed
+  //! Draw the CPU, frame time and A/V sync graphics again and upload them where they changed
   GraphicsLayout PrepareGraphics(const CRect& view);
   void RenderGraphics(const CRect& view, const GraphicsLayout& layout);
   //! Give libass the lines, unless they are the ones it already has
