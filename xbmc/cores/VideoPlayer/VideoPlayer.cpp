@@ -1479,6 +1479,7 @@ void CVideoPlayer::Prepare()
   ForgetSubtitleSelection();
   m_debugSeekStart.reset();
   m_debugSeekTime = -1;
+  m_debugSeeks = 0;
 
   CFFmpegLog::SetLogLevel(1);
   SetPlaySpeed(DVD_PLAYSPEED_NORMAL);
@@ -2490,6 +2491,7 @@ void CVideoPlayer::HandlePlaySpeed()
     m_debugSeekTime = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                            std::chrono::steady_clock::now() - *m_debugSeekStart)
                                            .count());
+    ++m_debugSeeks;
     m_debugSeekStart.reset();
   }
 
@@ -6635,6 +6637,8 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
   info.audioOutput = m_VideoPlayerAudio->GetOutputInfo();
   info.video = m_VideoPlayerVideo->GetPlayerInfo();
   GetGeneralInfo(info.player);
+  info.seeks = m_debugSeeks;
+  info.seekMs = m_debugSeekTime;
   {
     std::unique_lock lock(m_StateSection);
     info.cacheBytes = m_State.cache_bytes;

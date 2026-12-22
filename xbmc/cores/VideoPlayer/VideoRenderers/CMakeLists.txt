@@ -17,6 +17,7 @@ set(SOURCES BaseRenderer.cpp
             DebugProbe.cpp
             DebugRecorder.cpp
             DebugRenderer.cpp
+            DebugSession.cpp
             DebugSyncGraph.cpp
             DebugSystemInfo.cpp
             DebugThreadUsage.cpp
@@ -44,6 +45,7 @@ set(HEADERS BaseRenderer.h
             DebugProbe.h
             DebugRecorder.h
             DebugRenderer.h
+            DebugSession.h
             DebugSyncGraph.h
             DebugSystemInfo.h
             DebugThreadUsage.h

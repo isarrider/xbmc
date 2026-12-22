@@ -1180,7 +1180,22 @@ void CRenderManager::AddRecordedSecond(const DEBUG_INFO_PLAYER& info)
       CDebugRenderer::StripAss(info.vsync)};
   const auto& overlay = m_debugRenderer.GetRecordValues();
   values.insert(values.end(), overlay.begin(), overlay.end());
-  m_debugRecorder.AddSecond(values);
+
+  CDebugSession::Second second = m_debugRenderer.GetRecordSecond();
+  second.dropped = info.decoderState.dropped;
+  second.offPattern = info.cadenceState.offPattern;
+  second.corrections = info.audioSync.corrections;
+  second.seeks = info.seeks;
+  second.seekMs = info.seekMs;
+  second.cached = info.networkState.cached;
+  second.cacheLevel = info.cacheLevel;
+  second.cacheTime = info.cacheTime;
+  second.networkRate = info.networkState.rate;
+  second.fileRate = info.networkState.fileRate;
+  second.videoRate = data.GetVideoLiveBitRate();
+  second.syncErrorMs = info.audioSync.errorMs;
+  second.correctedMs = info.audioSync.correctedMs;
+  m_debugRecorder.AddSecond(values, second);
 }
 
 void CRenderManager::SetSubtitleVerticalPosition(int value, bool save)
