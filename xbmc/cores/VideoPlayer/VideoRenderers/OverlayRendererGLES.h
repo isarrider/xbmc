@@ -10,11 +10,7 @@
 #pragma once
 
 #include "OverlayRenderer.h"
-#include "OverlayRendererUtil.h"
 #include "utils/GLBufferObject.h"
-
-#include <chrono>
-#include <vector>
 
 #include "system_gl.h"
 
@@ -54,8 +50,6 @@ public:
                     float height,
                     COverlayGlyphGLES* reuse);
 
-  bool Upload(std::chrono::nanoseconds budget) override;
-
   ~COverlayGlyphGLES() override;
 
   void Render(SRenderState& state) override;
@@ -77,13 +71,8 @@ private:
     GLsizei vertexCount = 0;
   };
   std::vector<Page> m_pages;
-  // What Upload() still has to upload: the pages from m_uploadPage on, the first from m_uploadRow
-  std::vector<SQuads> m_uploads;
-  size_t m_uploadPage{0};
-  int m_uploadRow{0};
 
-  //! Pages without reuse are loaded as before, others get storage that \p reuse may provide and are
-  //! filled by Upload()
+  //! Pages without reuse are loaded as before, others get storage that \p reuse may provide
   void Init(std::vector<SQuads>& pages, float width, float height, std::vector<Page>* reuse);
 };
 

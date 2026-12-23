@@ -90,10 +90,6 @@ protected:
     std::optional<std::chrono::nanoseconds> TakeLayoutTime();
 
   private:
-    //! Bring the finished layout into m_text, over several frames where that is supported
-    //! \return whether it is done
-    bool UploadText(float width, float height);
-
     // Implementation of Observer
     void Notify(const Observable& obs, const ObservableMessage msg) override{};
 
@@ -102,7 +98,6 @@ protected:
     //! The text as libass last laid it out, drawn again until the text or the frame changes
     std::shared_ptr<OVERLAY::COverlay> m_text;
     std::shared_ptr<OVERLAY::COverlay> m_textSpare; //!< the text before, to reuse its textures
-    std::shared_ptr<OVERLAY::COverlay> m_textNext; //!< the new text while it is uploaded
     //! The options the text was last requested for
     KODI::SUBTITLES::STYLE::renderOpts m_textOpts{};
     std::unique_ptr<CTextLayout> m_layout;

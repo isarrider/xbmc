@@ -714,34 +714,45 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
       m_textOpts = rOpts;
       m_textChanged = false;
     }
+    if (!m_ready)
+      m_ready = m_layout->Take();
     // Laid out for a frame that changed since, the requested layout follows
     if (m_ready && m_ready->opts != rOpts)
-    {
       m_ready.reset();
-      m_textNext.reset();
-    }
-    if (!m_ready)
-    {
-      m_ready = m_layout->Take();
-      if (m_ready && m_ready->opts != rOpts)
-        m_ready.reset();
-    }
 
     // Uploading the new text waits while a graphic is drawn again in the same frame, so both don't
     // add up to one slow frame, but only a few frames, so the text stays current.
     constexpr unsigned int MAX_TEXT_WAIT = 3;
-    if (m_ready && m_text && !m_textNext && m_graphicsRedrawn && m_textWaited < MAX_TEXT_WAIT)
+    if (m_ready && m_text && m_graphicsRedrawn && m_textWaited < MAX_TEXT_WAIT)
     {
       ++m_textWaited;
     }
-    else if (m_ready && UploadText(rOpts.frameWidth, rOpts.frameHeight))
+    else if (m_ready)
     {
       m_textWaited = 0;
-      const bool none = rOpts.frameHeight <= 0.0f;
+      const bool none = m_ready->Empty() || rOpts.frameHeight <= 0.0f;
       m_textBottom = none ? 0.0f : static_cast<float>(m_ready->bottom) / rOpts.frameHeight;
       m_textLowerTop = none || m_ready->lowerTop < 0
                            ? 1.0f
                            : static_cast<float>(m_ready->lowerTop) / rOpts.frameHeight;
+      if (m_ready->Empty())
+      {
+        m_text.reset();
+        m_textSpare.reset();
+      }
+      else if (m_ready->changed || !m_text)
+      {
+#if defined(HAS_GLES)
+        // Takes over the textures of the text before the shown one, as the GPU may still draw
+        // from the shown one's: overwriting those stalled the render thread for 9 to 11 ms on a
+        // Fire TV Stick 4K Max while the GPU was busy
+        auto text = COverlay::Create(std::move(m_ready->pages), rOpts.frameWidth, rOpts.frameHeight,
+                                     m_textSpare.get());
+        m_textSpare = std::exchange(m_text, std::move(text));
+#else
+        m_text = COverlay::Create(m_ready->First(), rOpts.frameWidth, rOpts.frameHeight);
+#endif
+      }
       m_layoutTime = m_ready->time;
       m_ready.reset();
     }
@@ -750,46 +761,6 @@ void CDebugRenderer::CRenderer::Render(int idx, float depth)
       OVERLAY::CRenderer::Render(m_text.get());
   }
   ReleaseUnused();
-}
-
-bool CDebugRenderer::CRenderer::UploadText(float width, float height)
-{
-  // Once an upload started, m_ready's images are in m_textNext
-  if (!m_textNext)
-  {
-    if (m_ready->Empty())
-    {
-      m_text.reset();
-      m_textSpare.reset();
-      return true;
-    }
-    if (!m_ready->changed && m_text)
-      return true;
-  }
-
-#if defined(HAS_GLES)
-  // Nearly every line has a value that changes, so all of the text is uploaded again. That took 5
-  // to 9 ms on a Fire TV Stick 4K Max, so it is spread over a few frames while the old text stays.
-  constexpr auto UPLOAD_BUDGET = std::chrono::milliseconds(1);
-  if (!m_textNext)
-  {
-    // Takes over the textures of the text before the shown one, as the GPU may still draw from the
-    // shown one's: overwriting those stalled the render thread for 9 to 11 ms while the GPU was
-    // busy
-    m_textNext = COverlay::Create(std::move(m_ready->pages), width, height, m_textSpare.get());
-    m_textSpare.reset();
-    // The quads are uploaded now, the first piece of the glyphs follows in the next frame
-    if (m_text)
-      return false;
-  }
-  // The first text is shown at once
-  if (!m_textNext->Upload(m_text ? UPLOAD_BUDGET : std::chrono::nanoseconds::max()))
-    return false;
-  m_textSpare = std::exchange(m_text, std::move(m_textNext));
-#else
-  m_text = COverlay::Create(m_ready->First(), width, height);
-#endif
-  return true;
 }
 
 void CDebugRenderer::CRenderer::SetLines(std::shared_ptr<CSubtitlesAdapter> adapter,
@@ -806,7 +777,6 @@ void CDebugRenderer::CRenderer::ResetText()
   m_ready.reset();
   m_text.reset();
   m_textSpare.reset();
-  m_textNext.reset();
   m_adapter.reset();
   m_pendingLines.clear();
   m_textChanged = true;
