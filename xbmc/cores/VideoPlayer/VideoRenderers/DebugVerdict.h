@@ -64,6 +64,10 @@ public:
   std::string GetSummary() const;
   const std::vector<Problem>& GetProblems() const { return m_problems; }
   static std::string_view GetName(Kind kind);
+  //! The overlay's line that shows more about a problem, by its name there
+  static std::string_view GetLine(Kind kind);
+  //! The text of that line with its name in the problem's colour
+  static std::string Highlight(const std::string& line, bool severe);
   void Reset() { *this = {}; }
 
 private:

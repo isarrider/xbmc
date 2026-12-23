@@ -78,6 +78,53 @@ std::string_view CDebugVerdict::GetName(Kind kind)
   return NAMES[static_cast<size_t>(kind)];
 }
 
+std::string_view CDebugVerdict::GetLine(Kind kind)
+{
+  switch (kind)
+  {
+    case Kind::STALLED:
+    case Kind::NETWORK:
+      return "network";
+    case Kind::BUFFERING:
+      return "player";
+    case Kind::DECODER:
+      return "decoder";
+    case Kind::LATE_FRAMES:
+      return "frames";
+    case Kind::REFRESH_RATE:
+    case Kind::UNEVEN:
+      return "cadence";
+    case Kind::AV_SYNC:
+      return "audio";
+    case Kind::HEAT:
+      return "system";
+    default:
+      return {};
+  }
+}
+
+std::string CDebugVerdict::Highlight(const std::string& line, bool severe)
+{
+  // The audio line has no name, but the corrections that the verdict is about
+  constexpr std::string_view CORRECTIONS = "a/v corrections";
+  size_t start = line.find(CORRECTIONS);
+  size_t end = std::string::npos;
+  if (start != std::string::npos)
+  {
+    end = std::min(line.find(',', start), line.size());
+  }
+  else
+  {
+    start = 0;
+    const size_t colon = line.find(':');
+    if (colon == std::string::npos)
+      return line;
+    end = colon + 1;
+  }
+  return StringUtils::Format("{}{}{}{}{}", line.substr(0, start), severe ? ASS_HIGH : ASS_MEDIUM,
+                             line.substr(start, end - start), ASS_RESET, line.substr(end));
+}
+
 void CDebugVerdict::Report(Kind kind, bool severe, std::string text)
 {
   m_problems.push_back({kind, severe, std::move(text)});

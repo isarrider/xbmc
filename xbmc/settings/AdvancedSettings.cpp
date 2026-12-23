@@ -195,6 +195,7 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugTextSize = settings.GetInt("playerdebug.textsize");
   m_videoDebugTextBackdrop = settings.GetInt("playerdebug.textbackdrop");
   m_videoDebugTextPosition = settings.GetInt("playerdebug.textposition");
+  m_videoDebugHighlight = settings.GetBool("playerdebug.highlight");
   m_videoDebugBottomLines = 0;
   for (const CVariant& line : settings.GetList("playerdebug.bottomlines"))
   {
@@ -346,6 +347,7 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
                                       "playerdebug.textbackdrop",
                                       "playerdebug.textposition",
                                       "playerdebug.bottomlines",
+                                      "playerdebug.highlight",
                                       "playerdebug.graphicssize",
                                       "playerdebug.graphicsposition",
                                       "playerdebug.preset",
@@ -453,6 +455,7 @@ void CAdvancedSettings::Initialize()
   m_videoDebugTextSize = 100;
   m_videoDebugTextBackdrop = 0;
   m_videoDebugTextPosition = 0;
+  m_videoDebugHighlight = false;
   m_videoDebugBottomLines = 0;
   m_videoDebugGraphicsPosition = 1;
   m_videoDebugGraphicsSize = 100;
