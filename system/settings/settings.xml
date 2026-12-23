@@ -2871,6 +2871,11 @@
             <multiselect>true</multiselect>
           </control>
         </setting>
+        <setting id="playerdebug.highlight" type="boolean" label="39798" help="39799">
+          <level>3</level>
+          <default>true</default>
+          <control type="toggle" />
+        </setting>
       </group>
       <group id="2" label="39702">
         <setting id="playerdebug.textsize" type="integer" label="39722" help="39723">

@@ -339,7 +339,8 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   m_showNetworkGraph = advancedSettings->m_videoDebugNetworkGraph;
   if (m_showNetworkGraph)
     m_networkGraph.Update(info.networkState, info.cacheLevel);
-  const bool judge = m_recording || (advancedSettings->m_videoDebugLines & (1u << VERDICT_LINE));
+  const bool judge = m_recording || advancedSettings->m_videoDebugHighlight ||
+                     (advancedSettings->m_videoDebugLines & (1u << VERDICT_LINE));
   const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || judge;
   // The Overlay and Background lines are summed up once a second there too
   constexpr unsigned int OVERLAY_LINES = (1u << 10) | (1u << 11);
@@ -397,6 +398,22 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       value = StripAss(value);
       // A row per second, so lines that are several on screen stay in one
       StringUtils::Replace(value, "\n", " | ");
+    }
+  }
+
+  // After the recording's values, which have no colours
+  if (advancedSettings->m_videoDebugHighlight)
+  {
+    // Severe problems come first, so a line with several gets the worst one's colour
+    std::vector<std::string_view> highlighted;
+    for (const CDebugVerdict::Problem& problem : m_verdict.GetProblems())
+    {
+      const std::string_view name = CDebugVerdict::GetLine(problem.kind);
+      const auto line = std::ranges::find(lines, name, &Line::name);
+      if (line == lines.end() || std::ranges::find(highlighted, name) != highlighted.end())
+        continue;
+      line->text = CDebugVerdict::Highlight(line->text, problem.severe);
+      highlighted.push_back(name);
     }
   }
 
