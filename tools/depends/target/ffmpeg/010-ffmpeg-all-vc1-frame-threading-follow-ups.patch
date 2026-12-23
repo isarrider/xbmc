@@ -1,40 +1,52 @@
-From f4e71dd2250a6e5fc8a234384ca2aa77ed926ba1 Mon Sep 17 00:00:00 2001
-From: Alex <isarrider@gmail.com>
-Date: Mon, 30 Nov 2026 16:07:25 +0100
-Subject: [PATCH 1/5] avcodec/vc1: tighten the frame threading progress margins
+From 2ed5e0567e9e732954a26f18287b906c1be64b7a Mon Sep 17 00:00:00 2001
+From: Alex <6953309+isarrider@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:28:03 +0100
+Subject: [PATCH 1/2] avcodec/vc1: tighten the frame threading progress margins
 
 Report rows two macroblock rows behind the decoding loop instead of three,
 which is how far the loop filters trail, and wait for the lines motion
 compensation actually reads instead of a few more.
 
-Verified with stalled producer threads and poisoned frame buffers: all
-VC-1/WMV3 FATE samples stay bit-exact with these margins and fail with a
-lag of one row or a wait of 15 lines.
+Checked by comparing every row at the time it is reported with the same
+row of the finished picture, on 12 progressive, sliced, interlaced frame
+and field streams: with a lag of two, none of 10452 rows changes after it
+was reported; with a lag of one, many do.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01WgE6y4SVchXBTWL3yw2uiB
 ---
- libavcodec/vc1.h    | 11 +++++++----
- libavcodec/vc1_mc.c | 22 ++++++++++++++--------
- 2 files changed, 21 insertions(+), 12 deletions(-)
+ libavcodec/vc1.h    | 22 ++++++++++++++++++----
+ libavcodec/vc1_mc.c | 24 ++++++++++++++++--------
+ 2 files changed, 34 insertions(+), 12 deletions(-)
 
 diff --git a/libavcodec/vc1.h b/libavcodec/vc1.h
-index 5a9a5a0d..939cdfb9 100644
+index 5a9a5a0d..d06b538e 100644
 --- a/libavcodec/vc1.h
 +++ b/libavcodec/vc1.h
-@@ -475,11 +475,14 @@ void ff_vc1_interp_mc(VC1Context *v);
+@@ -475,11 +475,25 @@ void ff_vc1_interp_mc(VC1Context *v);
   */
  
  /**
 - * Rows behind the row being decoded that a picture still changes: its pixels
 - * are put one row behind, once the overlap filter has run, and the loop
 - * filter runs behind that. In a field picture these are field rows.
-+ * Rows behind the row being decoded that a picture still changes. Its pixels
-+ * are put one row behind, once the overlap filter has run. The loop filter
-+ * trails by two rows: while row y is decoded, ff_vc1_i_loop_filter(),
-+ * ff_vc1_p_loop_filter() and ff_vc1_p_intfr_loop_filter() filter the last
-+ * edges that touch row y - 2, and no later row changes it. In a field picture
-+ * these are field rows.
++ * Rows behind the row being decoded that a picture still changes, so that a
++ * reported row is final. In a field picture these are field rows.
++ *
++ * The pixels of a macroblock row are put one row behind, once the overlap
++ * filter has run, and the loop filter trails by one more row:
++ *
++ *    while row y is decoded:
++ *      row y - 3   untouched
++ *      row y - 2   last vertical filtering of its bottom edge, then the
++ *                  horizontal filtering; final after this
++ *      row y - 1   overlap filtered and put; its first lines may change with
++ *                  the bottom edge of row y - 2
++ *      row y       decoded
++ *
++ * This is the order of ff_vc1_i_loop_filter() and ff_vc1_p_loop_filter().
++ * ff_vc1_p_intfr_loop_filter() filters the bottom edge of row y - 2 one row
++ * earlier, but its horizontal filtering at the same time as the others.
   */
 -#define VC1_PROGRESS_LAG 3
 +#define VC1_PROGRESS_LAG 2
@@ -42,7 +54,7 @@ index 5a9a5a0d..939cdfb9 100644
  /** Report the rows the macroblock row just decoded has made final. */
  static av_always_inline void ff_vc1_report_row(VC1Context *v)
 diff --git a/libavcodec/vc1_mc.c b/libavcodec/vc1_mc.c
-index dda25c01..5ecdfbbd 100644
+index dda25c01..0f18fd5f 100644
 --- a/libavcodec/vc1_mc.c
 +++ b/libavcodec/vc1_mc.c
 @@ -276,8 +276,10 @@ void ff_vc1_mc_1mv(VC1Context *v, int dir)
@@ -58,19 +70,21 @@ index dda25c01..5ecdfbbd 100644
  
      srcY += src_y   * s->linesize   + src_x;
      srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
-@@ -564,8 +566,9 @@ void ff_vc1_mc_4mv_luma(VC1Context *v, int n, int dir, int avg)
+@@ -564,8 +566,11 @@ void ff_vc1_mc_4mv_luma(VC1Context *v, int n, int dir, int avg)
              src_y = av_clip(src_y, -18, s->avctx->coded_height + 1);
      }
  
 -    /* 8 lines plus filter taps, every other line for a field MV */
 -    ff_vc1_await_ref(v, ref, src_y + (13 << fieldmv) + 2);
-+    /* 8 lines plus the bicubic taps end at src_y + 9; for a field MV in an
-+     * interlaced frame, every other line from src_y - 2 to src_y + 18 is read */
-+    ff_vc1_await_ref(v, ref, src_y + (fieldmv ? 18 : 15));
++    /* 8 lines plus the bicubic taps end at src_y + 9. For a field MV in an
++     * interlaced frame, every other line from src_y - 2 to src_y + 18 is
++     * used, but the edge emulation below copies (8 + 3) << 1 = 22 lines from
++     * src_y - 2, so it also reads line src_y + 19 of the other field. */
++    ff_vc1_await_ref(v, ref, src_y + (fieldmv ? 19 : 15));
  
      srcY += src_y * s->linesize + src_x;
      if (v->field_mode && v->ref_field_type[dir])
-@@ -741,7 +744,8 @@ void ff_vc1_mc_4mv_chroma(VC1Context *v, int dir)
+@@ -741,7 +746,8 @@ void ff_vc1_mc_4mv_chroma(VC1Context *v, int dir)
          return;
      }
  
@@ -80,7 +94,7 @@ index dda25c01..5ecdfbbd 100644
  
      srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
      srcV += uvsrc_y * s->uvlinesize + uvsrc_x;
-@@ -917,8 +921,9 @@ void ff_vc1_mc_4mv_chroma4(VC1Context *v, int dir, int dir2, int avg)
+@@ -917,8 +923,9 @@ void ff_vc1_mc_4mv_chroma4(VC1Context *v, int dir, int dir2, int avg)
          }
          if (!srcU)
              return;
@@ -92,7 +106,7 @@ index dda25c01..5ecdfbbd 100644
          srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
          srcV += uvsrc_y * s->uvlinesize + uvsrc_x;
          uvmx_field[i] = (uvmx_field[i] & 3) << 1;
-@@ -1081,7 +1086,8 @@ void ff_vc1_interp_mc(VC1Context *v)
+@@ -1081,7 +1088,8 @@ void ff_vc1_interp_mc(VC1Context *v)
          }
      }
  
@@ -105,17 +119,21 @@ index dda25c01..5ecdfbbd 100644
 -- 
 2.43.0
 
-From c5706ae126b9684065e6dba1a1159898f7b17ff9 Mon Sep 17 00:00:00 2001
-From: Alex <isarrider@gmail.com>
-Date: Mon, 30 Nov 2026 16:07:36 +0100
-Subject: [PATCH 2/5] avcodec/vc1dec: finish frame thread setup early for
+From e26842095e3a44a1fd0db97251a9ae31e0f26e81 Mon Sep 17 00:00:00 2001
+From: Alex <6953309+isarrider@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 14:28:03 +0100
+Subject: [PATCH 2/2] avcodec/vc1dec: finish frame thread setup early for
  sliced pictures
 
 A reference picture coded in slices finished setup only once it was
 decoded, as a slice may repeat the picture header. Most slices do not,
 so check their PIC_HEADER_FLAG and finish setup early unless one does.
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+With a fixed cost per macroblock row, 8 frame threads then decode the
+sliced FATE samples SA20021 1.90 instead of 1.71 times and SA10091 1.81
+instead of 1.73 times as fast as one thread.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01WgE6y4SVchXBTWL3yw2uiB
 ---
  libavcodec/vc1dec.c | 25 ++++++++++++++++---------
@@ -178,456 +196,6 @@ index 3238f6b6..cbf737c7 100644
                          ff_thread_finish_setup(avctx);
                          setup_finished = 1;
                      }
--- 
-2.43.0
-
-From b1243ad06b9217ec7cbd659e852eb3e8e509b4a9 Mon Sep 17 00:00:00 2001
-From: Alex <isarrider@gmail.com>
-Date: Mon, 30 Nov 2026 16:08:34 +0100
-Subject: [PATCH 3/5] avcodec/vc1: report field picture progress per field
-
-A field-coded reference picture reported its progress only while decoding
-its second field, so a picture that reads just its first field waited for
-the second one. Report the rows of the first field while it is decoded,
-and those of the second field after them, counted on from mb_height / 2.
-That is also how the motion vector arrays store them, so direct mode can
-wait for its row directly.
-
-Readers wait in the field they read: ff_vc1_ref_progress() maps a line of
-a frame or of a field to the progress it needs, for frame- and field-coded
-references alike. Error concealment of a frame picture reads the previous
-picture by frame rows and runs only after errors, so it waits for a
-field-coded one to be complete.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01WgE6y4SVchXBTWL3yw2uiB
----
- libavcodec/vc1.h       | 92 +++++++++++++++++++++++++++++++++---------
- libavcodec/vc1_block.c |  8 ++--
- libavcodec/vc1_mc.c    | 11 ++---
- libavcodec/vc1dec.c    |  9 ++++-
- 4 files changed, 93 insertions(+), 27 deletions(-)
-
-diff --git a/libavcodec/vc1.h b/libavcodec/vc1.h
-index 939cdfb9..bb71ddf8 100644
---- a/libavcodec/vc1.h
-+++ b/libavcodec/vc1.h
-@@ -469,9 +469,24 @@ void ff_vc1_interp_mc(VC1Context *v);
- 
- /**
-  * Frame threading. A reference picture reports its progress in macroblock
-- * rows of the frame (16 luma lines); a picture that reads it waits for the
-- * rows it is about to touch. A field picture reports while it decodes its
-- * second field, when the rows of both fields are there.
-+ * rows; a picture that reads it waits for the rows it is about to touch.
-+ *
-+ * A frame-coded picture reports the rows of the frame. A field-coded picture
-+ * reports the rows of the field it decodes first, and then, counted on from
-+ * mb_height / 2, the rows of its second field:
-+ *
-+ *    frame-coded, mb_height = 2h         field-coded, h MB rows per field
-+ *   +---------------------+             +---------------------+
-+ *   | row 0        -> 0   |             | first field row r   |  -> r
-+ *   | row 1        -> 1   |             | second field row r  |  -> h + r
-+ *   |  ...                |             |  (fields interleave |
-+ *   | row 2h - 1   -> 2h-1|             |   line by line)     |
-+ *   +---------------------+             +---------------------+
-+ *
-+ * So a picture that only reads the first field of a field-coded reference
-+ * does not wait for its second field. In both cases, progress n also covers
-+ * row n of the motion vector arrays, which store the second field of a
-+ * field picture from row mb_height / 2 on, as direct mode reads them.
-  */
- 
- /**
-@@ -498,36 +513,77 @@ static av_always_inline void ff_vc1_report_row(VC1Context *v)
-         s->mb_y < VC1_PROGRESS_LAG ||
-         !(s->avctx->active_thread_type & FF_THREAD_FRAME))
-         return;
--    if (!v->field_mode) {
--        row = s->mb_y - VC1_PROGRESS_LAG;
--        /* Concealment also fills in a missing slice, so nothing below one is
--         * reported before the picture ends. */
--        if (row != v->progress_row + 1)
--            return;
--    } else if (v->second_field) { // field row y covers frame rows 2y and 2y + 1
--        row = 2 * (s->mb_y - VC1_PROGRESS_LAG) + 1;
--    } else
-+    row = s->mb_y - VC1_PROGRESS_LAG;
-+    if (v->field_mode && v->second_field)
-+        row += s->mb_height >> 1;
-+    /* Concealment also fills in a missing slice, so nothing below one is
-+     * reported before the picture ends. */
-+    if (row != v->progress_row + 1)
-         return;
-     v->progress_row = row;
-     ff_thread_progress_report(&s->cur_pic.ptr->progress, row);
- }
- 
-+/**
-+ * Report the last rows of the first field of a field picture, which
-+ * ff_vc1_report_row() could not, once its second field starts.
-+ */
-+static av_always_inline void ff_vc1_report_first_field(VC1Context *v)
-+{
-+    const MpegEncContext *s = &v->s;
-+    const int last = (s->mb_height >> 1) - 1;
-+
-+    if (!s->cur_pic.reference || s->er.error_occurred ||
-+        !(s->avctx->active_thread_type & FF_THREAD_FRAME) ||
-+        v->progress_row != FFMAX(last - VC1_PROGRESS_LAG, -1))
-+        return;
-+    v->progress_row = last;
-+    ff_thread_progress_report(&s->cur_pic.ptr->progress, last);
-+}
-+
-+/**
-+ * Get the progress a reference picture has to have reported before a line
-+ * of it may be read.
-+ * @param line  luma line, as the current picture addresses it
-+ * @param field -1 if line is a line of the frame, else the parity of the
-+ *              field it is a line of
-+ */
-+static av_always_inline int ff_vc1_ref_progress(const MpegEncContext *s,
-+                                                const MPVPicture *ref,
-+                                                int line, int field)
-+{
-+    /* A block above the picture reads its first line through edge emulation;
-+     * row -1 is the initial progress and would not wait at all. */
-+    line = FFMAX(line, 0);
-+    if (!ref->field_picture) {
-+        return (field < 0 ? line : 2 * line + field) >> 4;
-+    } else {
-+        const int h           = s->mb_height >> 1;
-+        const int first_field = !(ref->f->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST);
-+
-+        if (field < 0)                  // both fields down to this frame line
-+            return h + (line >> 5);
-+        if (field == first_field)
-+            return FFMIN(line >> 4, h - 1);
-+        return h + (line >> 4);
-+    }
-+}
-+
- /**
-  * Wait until a reference picture is final down to a line.
-  * @param last_line lowest luma line about to be read, as the current picture
-  *                  addresses it (a field line in a field picture)
-+ * @param field     in a field picture, the parity of the field it is read from
-  */
- static av_always_inline void ff_vc1_await_ref(const VC1Context *v,
-                                               const MPVWorkPicture *ref,
--                                              int last_line)
-+                                              int last_line, int field)
- {
-     if (ref->ptr == v->s.cur_pic.ptr) // second field reading the first one
-         return;
--    if (v->field_mode)
--        last_line = 2 * last_line + 1;
--    /* A block above the picture reads its first line through edge emulation;
--     * row -1 is the initial progress and would not wait at all. */
--    ff_thread_progress_await(&ref->ptr->progress, FFMAX(last_line, 0) >> 4);
-+    ff_thread_progress_await(&ref->ptr->progress,
-+                             ff_vc1_ref_progress(&v->s, ref->ptr, last_line,
-+                                                 v->field_mode ? field : -1));
- }
- 
- #endif /* AVCODEC_VC1_H */
-diff --git a/libavcodec/vc1_block.c b/libavcodec/vc1_block.c
-index 3b47283d..feeb30d8 100644
---- a/libavcodec/vc1_block.c
-+++ b/libavcodec/vc1_block.c
-@@ -2892,9 +2892,11 @@ static void vc1_decode_b_blocks(VC1Context *v)
-         init_block_index(v);
-         /* Direct mode reads the co-located motion vectors of the next picture,
-          * and in a field picture its field flags: field direct mode needs the
--         * next picture to be a field picture, so it wrote mv_f_next. */
-+         * next picture to be a field picture, so it wrote mv_f_next. Both
-+         * are stored in rows that match its progress, see ff_vc1_ref_progress(). */
-         if (s->next_pic.ptr)
--            ff_vc1_await_ref(v, &s->next_pic, s->mb_y * 16 + 15);
-+            ff_thread_progress_await(&s->next_pic.ptr->progress,
-+                                     s->mb_y + v->mb_off / s->mb_stride);
-         for (; s->mb_x < s->mb_width; s->mb_x++) {
-             update_block_index(s);
- 
-@@ -2953,7 +2955,7 @@ static void vc1_decode_skip_blocks(VC1Context *v)
-         s->mb_x = 0;
-         init_block_index(v);
-         update_block_index(s);
--        ff_vc1_await_ref(v, &s->last_pic, s->mb_y * 16 + 15);
-+        ff_vc1_await_ref(v, &s->last_pic, s->mb_y * 16 + 15, -1);
-         memcpy(s->dest[0], s->last_pic.data[0] + s->mb_y * 16 * s->linesize,   s->linesize   * 16);
-         memcpy(s->dest[1], s->last_pic.data[1] + s->mb_y *  8 * s->uvlinesize, s->uvlinesize *  8);
-         memcpy(s->dest[2], s->last_pic.data[2] + s->mb_y *  8 * s->uvlinesize, s->uvlinesize *  8);
-diff --git a/libavcodec/vc1_mc.c b/libavcodec/vc1_mc.c
-index 5ecdfbbd..18f0f386 100644
---- a/libavcodec/vc1_mc.c
-+++ b/libavcodec/vc1_mc.c
-@@ -279,7 +279,7 @@ void ff_vc1_mc_1mv(VC1Context *v, int dir)
-     /* The 16 luma lines plus the bicubic taps end at src_y + 17, the 8 chroma
-      * lines plus one at chroma line uvsrc_y + 8, which covers luma lines up to
-      * 2 * uvsrc_y + 17. */
--    ff_vc1_await_ref(v, ref, FFMAX(src_y, 2 * uvsrc_y) + 18);
-+    ff_vc1_await_ref(v, ref, FFMAX(src_y, 2 * uvsrc_y) + 18, v->ref_field_type[dir]);
- 
-     srcY += src_y   * s->linesize   + src_x;
-     srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
-@@ -568,7 +568,7 @@ void ff_vc1_mc_4mv_luma(VC1Context *v, int n, int dir, int avg)
- 
-     /* 8 lines plus the bicubic taps end at src_y + 9; for a field MV in an
-      * interlaced frame, every other line from src_y - 2 to src_y + 18 is read */
--    ff_vc1_await_ref(v, ref, src_y + (fieldmv ? 18 : 15));
-+    ff_vc1_await_ref(v, ref, src_y + (fieldmv ? 18 : 15), v->ref_field_type[dir]);
- 
-     srcY += src_y * s->linesize + src_x;
-     if (v->field_mode && v->ref_field_type[dir])
-@@ -745,7 +745,7 @@ void ff_vc1_mc_4mv_chroma(VC1Context *v, int dir)
-     }
- 
-     /* the 8 chroma lines plus one end at chroma line uvsrc_y + 8 */
--    ff_vc1_await_ref(v, ref, 2 * uvsrc_y + 18);
-+    ff_vc1_await_ref(v, ref, 2 * uvsrc_y + 18, chroma_ref_type);
- 
-     srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
-     srcV += uvsrc_y * s->uvlinesize + uvsrc_x;
-@@ -923,7 +923,7 @@ void ff_vc1_mc_4mv_chroma4(VC1Context *v, int dir, int dir2, int avg)
-             return;
-         /* 4 chroma lines plus one, every other line for a field MV: chroma
-          * lines up to uvsrc_y + 4, or uvsrc_y + 8 */
--        ff_vc1_await_ref(v, ref, 2 * uvsrc_y + (fieldmv ? 18 : 14));
-+        ff_vc1_await_ref(v, ref, 2 * uvsrc_y + (fieldmv ? 18 : 14), -1);
-         srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
-         srcV += uvsrc_y * s->uvlinesize + uvsrc_x;
-         uvmx_field[i] = (uvmx_field[i] & 3) << 1;
-@@ -1087,7 +1087,8 @@ void ff_vc1_interp_mc(VC1Context *v)
-     }
- 
-     /* as in ff_vc1_mc_1mv() */
--    ff_vc1_await_ref(v, &s->next_pic, FFMAX(src_y, 2 * uvsrc_y) + 18);
-+    ff_vc1_await_ref(v, &s->next_pic, FFMAX(src_y, 2 * uvsrc_y) + 18,
-+                     v->ref_field_type[1]);
- 
-     srcY += src_y   * s->linesize   + src_x;
-     srcU += uvsrc_y * s->uvlinesize + uvsrc_x;
-diff --git a/libavcodec/vc1dec.c b/libavcodec/vc1dec.c
-index cbf737c7..b600f722 100644
---- a/libavcodec/vc1dec.c
-+++ b/libavcodec/vc1dec.c
-@@ -1440,6 +1440,7 @@ static int vc1_decode_frame(AVCodecContext *avctx, AVFrame *pict,
-                             goto err;
-                         continue;
-                     }
-+                    ff_vc1_report_first_field(v);
-                     if (!setup_finished && !slice_has_header) {
-                         ff_thread_finish_setup(avctx);
-                         setup_finished = 1;
-@@ -1502,8 +1503,14 @@ static int vc1_decode_frame(AVCodecContext *avctx, AVFrame *pict,
-         }
-         if (   !v->field_mode
-             && avctx->codec_id != AV_CODEC_ID_WMV3IMAGE
--            && avctx->codec_id != AV_CODEC_ID_VC1IMAGE)
-+            && avctx->codec_id != AV_CODEC_ID_VC1IMAGE) {
-+            /* Concealment reads the previous picture by rows of the frame,
-+             * which for a field-coded one only its second field covers. */
-+            if (s->er.error_occurred && s->last_pic.ptr &&
-+                s->last_pic.ptr->field_picture)
-+                ff_thread_progress_await(&s->last_pic.ptr->progress, INT_MAX);
-             ff_er_frame_end(&s->er, NULL);
-+        }
-     }
- 
-     ff_mpv_frame_end(s);
--- 
-2.43.0
-
-From febfd1e4951a8da21d066e9d6597e2fe30bb7037 Mon Sep 17 00:00:00 2001
-From: Alex <6953309+isarrider@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 10:22:42 +0100
-Subject: [PATCH 4/5] avcodec/vc1dec: wait for field-coded references before
- any concealment
-
-Since field pictures report their progress per field, rows below
-mb_height / 2 of a field-coded picture only cover its first field. Error
-concealment reads the reference pictures by rows of the frame, so the
-previous commit waited for a field-coded previous picture to be complete
-before it, but only when error_occurred was set.
-
-ff_er_frame_end() conceals whenever the error count is nonzero, which is
-also the case when rows are just missing without error_occurred, for
-example after a slice whose repeated picture header fails to parse, when
-that slice and all after it are skipped. And concealed blocks are motion
-compensated from the next picture too in B pictures. Wait whenever the
-error count is nonzero, and for both reference pictures.
-
-Found by an independent review; with producers stalled on field pictures,
-an interlaced frame I picture after field P pictures with such a slice
-read rows of the second field before they were reported 18 times in 6
-runs before this change and never after it.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01WgE6y4SVchXBTWL3yw2uiB
----
- libavcodec/vc1dec.c | 20 +++++++++++++++-----
- 1 file changed, 15 insertions(+), 5 deletions(-)
-
-diff --git a/libavcodec/vc1dec.c b/libavcodec/vc1dec.c
-index b600f722..012e948c 100644
---- a/libavcodec/vc1dec.c
-+++ b/libavcodec/vc1dec.c
-@@ -1504,11 +1504,21 @@ static int vc1_decode_frame(AVCodecContext *avctx, AVFrame *pict,
-         if (   !v->field_mode
-             && avctx->codec_id != AV_CODEC_ID_WMV3IMAGE
-             && avctx->codec_id != AV_CODEC_ID_VC1IMAGE) {
--            /* Concealment reads the previous picture by rows of the frame,
--             * which for a field-coded one only its second field covers. */
--            if (s->er.error_occurred && s->last_pic.ptr &&
--                s->last_pic.ptr->field_picture)
--                ff_thread_progress_await(&s->last_pic.ptr->progress, INT_MAX);
-+            /* Concealment reads the reference pictures by rows of the frame:
-+             * is_intra_more_likely() compares against the previous picture,
-+             * and concealed blocks are motion compensated from the previous
-+             * and, in B pictures, the next picture. For a field-coded
-+             * reference, progress below mb_height / 2 only covers its first
-+             * field, so wait for it to be complete. Concealment runs whenever
-+             * the error count is nonzero, which is also the case when rows
-+             * are just missing (e.g. a slice with a damaged repeated header
-+             * and all slices after it skipped) without error_occurred set. */
-+            if (atomic_load(&s->er.error_count)) {
-+                if (s->last_pic.ptr && s->last_pic.ptr->field_picture)
-+                    ff_thread_progress_await(&s->last_pic.ptr->progress, INT_MAX);
-+                if (s->next_pic.ptr && s->next_pic.ptr->field_picture)
-+                    ff_thread_progress_await(&s->next_pic.ptr->progress, INT_MAX);
-+            }
-             ff_er_frame_end(&s->er, NULL);
-         }
-     }
--- 
-2.43.0
-
-From a8882921861e600e7e79437f35c7994b59fbdbea Mon Sep 17 00:00:00 2001
-From: Alex <6953309+isarrider@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 10:22:42 +0100
-Subject: [PATCH 5/5] avcodec/vc1: wait for the last line edge emulation reads
- for field MVs
-
-For a field motion vector in an interlaced frame picture, the luma block
-uses every other line from src_y - 2 to src_y + 18. When the block is
-near the picture edge, the edge emulation copies (8 + 3) << 1 = 22 frame
-lines from src_y - 2, so it also reads line src_y + 19 of the other
-field. That line never ends up in the output, but it was read without
-waiting for it, which a thread sanitizer would report. Wait for it.
-
-Found by an independent review.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01WgE6y4SVchXBTWL3yw2uiB
----
- libavcodec/vc1_mc.c | 7 +++++--
- 1 file changed, 5 insertions(+), 2 deletions(-)
-
-diff --git a/libavcodec/vc1_mc.c b/libavcodec/vc1_mc.c
-index 18f0f386..31533b0a 100644
---- a/libavcodec/vc1_mc.c
-+++ b/libavcodec/vc1_mc.c
-@@ -567,8 +567,11 @@ void ff_vc1_mc_4mv_luma(VC1Context *v, int n, int dir, int avg)
-     }
- 
-     /* 8 lines plus the bicubic taps end at src_y + 9; for a field MV in an
--     * interlaced frame, every other line from src_y - 2 to src_y + 18 is read */
--    ff_vc1_await_ref(v, ref, src_y + (fieldmv ? 18 : 15), v->ref_field_type[dir]);
-+     * interlaced frame, every other line from src_y - 2 to src_y + 18 is
-+     * used. The edge emulation below copies (8 + 3) << 1 = 22 frame lines
-+     * from src_y - 2 for it though, the last of which is line src_y + 19 of
-+     * the other field: it is never used, but still read, so wait for it. */
-+    ff_vc1_await_ref(v, ref, src_y + (fieldmv ? 19 : 15), v->ref_field_type[dir]);
- 
-     srcY += src_y * s->linesize + src_x;
-     if (v->field_mode && v->ref_field_type[dir])
--- 
-2.43.0
-
-From a9422d83d27d2c31adbd805919d97ad6548396c8 Mon Sep 17 00:00:00 2001
-From: Alex <6953309+isarrider@users.noreply.github.com>
-Date: Tue, 1 Dec 2026 19:14:40 +0100
-Subject: [PATCH] avcodec/vc1: report rows three behind again, so that they are
- final
-
-The lag of 2 from "tighten the frame threading progress margins" reported
-a row whose last line still changes: while row y is decoded, the loop
-filter works on the edges of row y - 2, and filtering its top edge also
-changes the last line of row y - 3. A reported row is thus final only
-down to its second-to-last line.
-
-The motion compensation waits all ask for one line more than they read,
-so they stayed correct, which is also why the stall tests passed. But the
-wait of skipped P pictures, which copy each row of the previous picture,
-asks for exactly the last line it reads, and so could copy that line
-before the loop filter had changed it. And every future wait would have
-had to know about the extra line, for a gain within 1 %.
-
-Go back to a lag of 3, at which every reported row is final down to its
-last line, and document why. Pointed out by superuser404 in the review of
-the follow-ups on PR #26273.
-
-Stall test with poisoned frame buffers, all waits shortened by 2 lines:
-39/48 runs bit-exact at lag 2, 48/48 at lag 3.
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-Claude-Session: https://claude.ai/code/session_01WgE6y4SVchXBTWL3yw2uiB
----
- libavcodec/vc1.h | 30 ++++++++++++++++++++++--------
- 1 file changed, 22 insertions(+), 8 deletions(-)
-
-diff --git a/libavcodec/vc1.h b/libavcodec/vc1.h
-index bb71ddf8..ba1ee3c9 100644
---- a/libavcodec/vc1.h
-+++ b/libavcodec/vc1.h
-@@ -490,14 +490,26 @@ void ff_vc1_interp_mc(VC1Context *v);
-  */
- 
- /**
-- * Rows behind the row being decoded that a picture still changes. Its pixels
-- * are put one row behind, once the overlap filter has run. The loop filter
-- * trails by two rows: while row y is decoded, ff_vc1_i_loop_filter(),
-- * ff_vc1_p_loop_filter() and ff_vc1_p_intfr_loop_filter() filter the last
-- * edges that touch row y - 2, and no later row changes it. In a field picture
-- * these are field rows.
-+ * Rows behind the row being decoded that a picture still changes, so that a
-+ * reported row is final down to its last line. In a field picture these are
-+ * field rows.
-+ *
-+ * The pixels of a macroblock row are put one row behind, once the overlap
-+ * filter has run. The loop filter trails by two rows: while row y is decoded,
-+ * ff_vc1_i_loop_filter(), ff_vc1_p_loop_filter() and
-+ * ff_vc1_p_intfr_loop_filter() filter the edges of row y - 2, and filtering
-+ * its top edge also changes the last line of row y - 3:
-+ *
-+ *    decoding row y      row y - 3   last line changed by the top edge
-+ *                        row y - 2   <- loop filtered now   of row y - 2
-+ *                        row y - 1   <- overlap filtered, put
-+ *                        row y       <- decoded
-+ *
-+ * So row y - 3 is the last one that no later row changes. A lag of 2 would
-+ * report a row whose last line still changes, and every wait would then have
-+ * to ask for one line more than it reads.
-  */
--#define VC1_PROGRESS_LAG 2
-+#define VC1_PROGRESS_LAG 3
- 
- /** Report the rows the macroblock row just decoded has made final. */
- static av_always_inline void ff_vc1_report_row(VC1Context *v)
-@@ -570,7 +582,9 @@ static av_always_inline int ff_vc1_ref_progress(const MpegEncContext *s,
- }
- 
- /**
-- * Wait until a reference picture is final down to a line.
-+ * Wait until a reference picture is final down to a line. Reported rows are
-+ * final down to their last line (see VC1_PROGRESS_LAG), so last_line is the
-+ * last line read; callers may add a line or two of margin.
-  * @param last_line lowest luma line about to be read, as the current picture
-  *                  addresses it (a field line in a field picture)
-  * @param field     in a field picture, the parity of the field it is read from
 -- 
 2.43.0
 
