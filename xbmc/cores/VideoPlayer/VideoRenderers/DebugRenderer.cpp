@@ -31,6 +31,7 @@
 #include <cstring>
 #include <mutex>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -44,6 +45,45 @@ namespace
 constexpr float GRAPHICS_MARGIN = 8.0f;
 //! Its value in the playerdebug.lines options
 constexpr unsigned int VERDICT_LINE = 17;
+//! In front of the lines at the other edge than the text position, by that position
+constexpr std::array<std::string_view, 4> OTHER_EDGE = {"{\\an1}", "{\\an3}", "{\\an7}", "{\\an9}"};
+
+struct TextRows
+{
+  int first;
+  int last; //!< the row after the lowest one
+};
+
+//! How far down the text at the top goes and where the text at the bottom starts, 0 and -1 without
+//! atTop, atBottom: whether there is text at that edge. How far it goes doesn't tell, as many lines
+//! at the top reach beyond the middle.
+std::pair<int, int> GetTextExtents(std::vector<TextRows> images, bool atTop, bool atBottom)
+{
+  if (images.empty())
+    return {0, -1};
+  std::ranges::sort(images, {}, &TextRows::first);
+  const int first = images.front().first;
+  const int last = std::ranges::max_element(images, {}, &TextRows::last)->last;
+  if (!atBottom)
+    return {last, -1};
+  if (!atTop)
+    return {0, first};
+
+  // The space between both is larger than that between two lines
+  int covered = images.front().last;
+  int gap = 0;
+  std::pair<int, int> extents{last, -1};
+  for (const TextRows& image : images)
+  {
+    if (image.first - covered > gap)
+    {
+      gap = image.first - covered;
+      extents = {covered, image.first};
+    }
+    covered = std::max(covered, image.last);
+  }
+  return extents;
+}
 } // namespace
 
 //! What libass laid out, prepared so it stays valid after libass lays out the next text
@@ -60,8 +100,7 @@ struct CDebugRenderer::TextImages
   ASS_Image* First() { return images.empty() ? nullptr : images.data(); }
 #endif
   KODI::SUBTITLES::STYLE::renderOpts opts{};
-  // In the frame it was laid out for, telling the text at the top from that at the bottom by
-  // which half its lines are in
+  // In the frame it was laid out for
   int bottom{0}; //!< the lowest row of the text at the top, 0 without
   int lowerTop{-1}; //!< the highest row of the text at the bottom, -1 without
   bool changed{false}; //!< whether libass reported a change since the last layout handed over
@@ -83,10 +122,22 @@ public:
                std::shared_ptr<KODI::SUBTITLES::STYLE::style> style,
                int maxTextureSize)
   {
+    const bool textAtBottom = style->alignment == KODI::SUBTITLES::STYLE::FontAlign::SUB_LEFT ||
+                              style->alignment == KODI::SUBTITLES::STYLE::FontAlign::SUB_RIGHT;
+    bool atTop = false;
+    bool atBottom = false;
+    for (const std::string& line : lines)
+    {
+      const bool other = std::ranges::any_of(OTHER_EDGE, [&line](std::string_view prefix)
+                                             { return line.starts_with(prefix); });
+      // A line without text leaves no images
+      if (line.size() > (other ? OTHER_EDGE[0].size() : 0))
+        (textAtBottom != other ? atBottom : atTop) = true;
+    }
     {
       std::unique_lock lock(m_section);
-      m_request = Job{std::move(adapter), std::move(lines), std::move(libass), pts, opts,
-                      std::move(style),   maxTextureSize,   m_generation};
+      m_request = Job{std::move(adapter), std::move(lines), std::move(libass), pts,   opts,
+                      std::move(style),   maxTextureSize,   m_generation,      atTop, atBottom};
     }
     if (!IsRunning())
       Create();
@@ -120,6 +171,8 @@ private:
     std::shared_ptr<KODI::SUBTITLES::STYLE::style> style;
     int maxTextureSize;
     unsigned int generation;
+    bool atTop{false}; //!< whether there is text at the top edge
+    bool atBottom{false};
   };
 
   void Process() override
@@ -152,16 +205,14 @@ private:
       // Only this thread lays out the debug text, so the images stay valid until they are prepared
       ASS_Image* images = job->libass->RenderImage(job->pts, job->opts, job->style, &changes);
       auto result = std::make_unique<TextImages>();
-      const int half = static_cast<int>(job->opts.frameHeight) / 2;
+      std::vector<TextRows> rows;
       for (const ASS_Image* image = images; image; image = image->next)
       {
-        if ((image->color & 0xFF) == 0xFF || image->w <= 0 || image->h <= 0)
-          continue;
-        if (image->dst_y + image->h / 2 < half)
-          result->bottom = std::max(result->bottom, image->dst_y + image->h);
-        else if (result->lowerTop < 0 || image->dst_y < result->lowerTop)
-          result->lowerTop = image->dst_y;
+        if ((image->color & 0xFF) != 0xFF && image->w > 0 && image->h > 0)
+          rows.push_back({image->dst_y, image->dst_y + image->h});
       }
+      std::tie(result->bottom, result->lowerTop) =
+          GetTextExtents(std::move(rows), job->atTop, job->atBottom);
 #if defined(HAS_GLES)
       if (!OVERLAY::convert_quad_pages(images, result->pages, job->maxTextureSize))
         result->pages.clear();
@@ -421,8 +472,6 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   // own, which libass stacks apart from the others
   const int position = std::clamp(advancedSettings->m_videoDebugTextPosition, 0, 3);
   const bool bottom = position >= 2;
-  static constexpr std::array<std::string_view, 4> OTHER_EDGE = {"{\\an1}", "{\\an3}", "{\\an7}",
-                                                                 "{\\an9}"};
   std::vector<Line*> shown;
   std::vector<Line*> other;
   for (Line& line : lines)
