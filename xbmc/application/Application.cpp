@@ -1987,6 +1987,8 @@ bool CApplication::PlayFile(CFileItem item, const std::string& player, bool bRes
   const auto appPlayer{GetComponent<CApplicationPlayer>()};
   const auto stackHelper{GetComponent<CApplicationStackHelper>()};
 
+  m_cancelPlayback = false;
+
   if (!bRestart)
   {
     appPlayer->SetPlaySpeed(1);
@@ -2051,6 +2053,10 @@ bool CApplication::PlayFile(CFileItem item, const std::string& player, bool bRes
   geometryScanner.SetOpeningForPlayback(true);
 
   VIDEO::GEOMETRY::MeasureContentGeometryBeforePlaybackBlocking(resolvedItem);
+
+  // The music can have queued its next song while this file was resolved
+  if (!bRestart)
+    m_nextPlaylistItem = -1;
 
   appPlayer->OpenFile(resolvedItem, appPlay.GetPlayerOptions(),
                       m_ServiceManager->GetPlayerCoreFactory(), appPlay.GetResolvedPlayer(), *this);

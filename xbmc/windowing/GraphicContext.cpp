@@ -418,7 +418,7 @@ RESOLUTION_INFO CGraphicContext::GetRasterResInfo() const
   return info;
 }
 
-void CGraphicContext::SetFullScreenVideo(bool bOnOff)
+void CGraphicContext::SetFullScreenVideo(bool bOnOff, CEvent* abortEvent)
 {
   std::unique_lock lock(*this);
 
@@ -452,11 +452,11 @@ void CGraphicContext::SetFullScreenVideo(bool bOnOff)
 
     if (allowResolutionChangeOnStop && !bTriggerUpdateRes)
     {
-      SetVideoResolution(targetResolutionOnStop, false);
+      SetVideoResolution(targetResolutionOnStop, false, abortEvent);
     }
   }
   else
-    SetVideoResolution(RES_WINDOW, false);
+    SetVideoResolution(RES_WINDOW, false, abortEvent);
 }
 
 bool CGraphicContext::IsFullScreenVideo() const
