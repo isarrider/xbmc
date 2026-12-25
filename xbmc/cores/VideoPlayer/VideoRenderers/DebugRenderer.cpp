@@ -345,9 +345,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
     bool always;
   };
   std::vector<Line> lines = {
-      {"verdict", VERDICT_LINE, {}, false},
       {"audio", 0, info.audio, true},
-      {"audiooutput", 18, info.audioOutput.empty() ? "" : "Audio out: " + info.audioOutput, false},
       {"video", 1, info.video, true},
       {"player", 2, info.player, true},
       {"network", 16, info.network.empty() ? "" : "Network: " + info.network, false},
@@ -362,8 +360,10 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       {"threads", 7, {}, false},
       {"vsync", 8, info.vsync, true},
       {"geometry", 9, info.contentGeometry, false},
+      {"audiooutput", 18, info.audioOutput.empty() ? "" : "Audio out: " + info.audioOutput, false},
       {"hdr", 15, info.hdr.empty() ? "" : "HDR: " + info.hdr, false},
-      {"renderer", 12, info.renderer, false}};
+      {"renderer", 12, info.renderer, false},
+      {"verdict", VERDICT_LINE, {}, false}};
   const auto set = [&lines](std::string_view name, std::string text)
   { std::ranges::find(lines, name, &Line::name)->text = std::move(text); };
 
