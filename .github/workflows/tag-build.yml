@@ -1,0 +1,35 @@
+# Fork-only workflow: marks a tested build with a tag, so it can be found and built again.
+# From the Actions tab: "Tag a build" -> "Run workflow".
+name: Tag a build
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Branch or full commit hash that was built
+        required: true
+        default: master
+      tag:
+        description: Tag name; empty for playerdebug-<date of the commit>
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.commit }}
+
+      # Without force, so a tag that exists is never moved
+      - name: Tag the commit
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          tag="${TAG:-playerdebug-$(git log -1 --format=%cd --date=format:%Y.%m.%d)}"
+          git tag "$tag"
+          git push origin "refs/tags/$tag"
+          echo "$tag -> $(git rev-parse HEAD)"
