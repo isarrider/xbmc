@@ -94,7 +94,7 @@ What the probe found Kodi is allowed to read, as a base for further debug lines:
 | Layout | Text size | 100 % |
 | Layout | Text background (dark box behind each line) | off |
 | Layout | Text position | top left |
-| Layout | Lines at the bottom: lines shown at the other edge, on the same side (at the top when the text is at the bottom); the frame size graph ends above them. Whatever is at the bottom of the screen ends with HDR, Audio output, Audio and Verdict, the verdict being the lowest line | none |
+| Layout | Lines at the bottom: lines shown at the other edge, on the same side (at the top when the text is at the bottom); the frame size graph ends above them. Whatever is at the bottom of the screen ends with HDR, Audio output, Audio and Verdict, the verdict being the lowest line | Verdict, Audio, HDR |
 | Layout | Graphics size (CPU and frame time graphics) | 100 % |
 | Layout | Graphics position | top right |
 | CPU & threads | Number of threads (Threads line) | 5 |
