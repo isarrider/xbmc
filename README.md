@@ -25,9 +25,9 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below, which are not in upstream yet. This fork's `master` contains all of them, and the Android test builds are made from it. Each change also lives on its own branch, from which it is (or is meant to be) proposed upstream. Once upstream merges a change, its row is removed here, and all upstream PRs are listed in the PR history below.
 
-Last synced with upstream `master` on 24 Dec 2026 (xbmc/xbmc [`d7168b145a6`](https://github.com/xbmc/xbmc/commit/d7168b145a6)).
+Last synced with upstream `master` on 25 Dec 2026 (xbmc/xbmc [`62e93e678d5`](https://github.com/xbmc/xbmc/commit/62e93e678d5)).
 
-In all, the fork adds 11,601 lines to upstream and removes 121, in 110 files, as of 24 Dec 2026. About 8,200 of them are in 39 new files, which upstream doesn't touch. `Lines added` is each change's share, counting code, comments and empty lines. Lines that serve several changes are counted once: the settings and texts of all features with the settings menu, and the thread that draws all graphics with the frame size graph. The threaded VC-1 decoding is patch files for FFmpeg.
+In all, the fork adds 11,601 lines to upstream and removes 121, in 110 files, as of 25 Dec 2026. About 8,200 of them are in 39 new files, which upstream doesn't touch. `Lines added` is each change's share, counting code, comments and empty lines. Lines that serve several changes are counted once: the settings and texts of all features with the settings menu, and the thread that draws all graphics with the frame size graph. The threaded VC-1 decoding is patch files for FFmpeg.
 
 | Change | Lines added | Settings | Upstream |
 |---|--:|---|---|
