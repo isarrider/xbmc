@@ -2845,9 +2845,7 @@
           <default>17,0,18,1,2,16,3,4,5,6,13,14,7,8,9,15,10,11</default>
           <constraints>
             <options>
-              <option label="39796">17</option>
               <option label="39712">0</option>
-              <option label="39793">18</option>
               <option label="39713">1</option>
               <option label="39714">2</option>
               <option label="39790">16</option>
@@ -2862,8 +2860,10 @@
               <option label="39719">7</option>
               <option label="39720">8</option>
               <option label="39721">9</option>
+              <option label="39793">18</option>
               <option label="39786">15</option>
               <option label="39709">12</option>
+              <option label="39796">17</option>
             </options>
             <delimiter>,</delimiter>
           </constraints>
