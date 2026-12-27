@@ -107,6 +107,7 @@ void CProcessInfo::ResetVideoCodecInfo()
   std::unique_lock framesLock(m_videoFramesSection);
   m_videoFrames.clear();
   m_videoFrameCount = 0;
+  m_videoFrameRestarts++;
   // Events from before belong to no packet
   KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::FRAME_SIZES);
   m_videoFrameSerial++;
@@ -330,6 +331,7 @@ void CProcessInfo::AddVideoFrameSize(uint32_t size, char type, double time)
   {
     m_videoFrames.clear();
     m_videoFrameCount = 0;
+    m_videoFrameRestarts++;
   }
 
   if (m_videoFrames.size() < DEBUG_INFO_FRAMES_MAX)
@@ -379,6 +381,7 @@ void CProcessInfo::GetVideoFrameSizes(DEBUG_INFO_FRAMES& info)
   info.frames.assign(m_videoFrames.begin() + start, m_videoFrames.end());
   info.frames.insert(info.frames.end(), m_videoFrames.begin(), m_videoFrames.begin() + start);
   info.count = m_videoFrameCount;
+  info.restarts = m_videoFrameRestarts;
   info.serial = m_videoFrameSerial;
   info.fps = fps;
 
