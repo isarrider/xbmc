@@ -714,6 +714,15 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
               break;
           }
         }
+        else if (m_hints.dovi.dv_profile == 7 && !convertDovi)
+        {
+          // The HEVC decoder of some devices (e.g. Amazon AFTKA) acts on the Dolby Vision data of
+          // profile 7, which it can't decode, and outputs a black picture. Only the HDR10 base
+          // layer is used here anyway.
+          CLog::Log(LOGINFO, "CDVDVideoCodecAndroidMediaCodec::Open Removing Dolby Vision profile 7 "
+                             "data for the HEVC decoder");
+          removeDovi = true;
+        }
       }
 
       // check for hevc-hvcC and convert to h265-annex-b
