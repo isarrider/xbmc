@@ -716,9 +716,8 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
         }
         else if (m_hints.dovi.dv_profile == 7 && !convertDovi)
         {
-          // The HEVC decoder of some devices (e.g. Amazon AFTKA) acts on the Dolby Vision data of
-          // profile 7, which it can't decode, and outputs a black picture. Only the HDR10 base
-          // layer is used here anyway.
+          // The HEVC decoder of some devices (e.g. Amazon AFTKA) plays Dolby Vision it finds in the
+          // stream, but can output a black picture with profile 7. Leave only the HDR10 base layer.
           CLog::Log(LOGINFO, "CDVDVideoCodecAndroidMediaCodec::Open Removing Dolby Vision profile 7 "
                              "data for the HEVC decoder");
           removeDovi = true;
