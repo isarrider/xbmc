@@ -20,6 +20,10 @@ on:
         description: Android package name; differs from org.xbmc.kodi so the test build installs next to the regular Kodi
         required: true
         default: org.xbmc.kodi.isarrider
+      release:
+        description: Also publish the APK as a public release, which needs no login and doesn't expire
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,6 +32,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
+    outputs:
+      sha: ${{ steps.name.outputs.sha }}
+      upstream: ${{ steps.name.outputs.upstream }}
+      apk: ${{ steps.name.outputs.apk }}
     env:
       NDK_VERSION: 28.2.13676358
       SDK_PLATFORM: platforms;android-37.0
@@ -249,3 +257,48 @@ jobs:
           path: ${{ steps.name.outputs.apk }}
           archive: false
           if-no-files-found: error
+
+  # On its own, so that only this job can write to the repository
+  release:
+    needs: build
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # An APK is a zip file itself and must not be unpacked
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.apk }}
+          path: apk
+          skip-decompress: true
+
+      # A second copy with a fixed name gives a link that always leads to the newest build:
+      # releases/latest/download/test-armeabi-v7a.apk. Only the Fire TV's builds of master become
+      # the latest release, as that link would miss its file otherwise.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK: ${{ needs.build.outputs.apk }}
+          ARCH: ${{ inputs.arch }}
+          REF: ${{ inputs.ref }}
+          SHA: ${{ needs.build.outputs.sha }}
+          UPSTREAM: ${{ needs.build.outputs.upstream }}
+        run: |
+          cp "apk/$APK" "apk/test-$ARCH.apk"
+          latest=false
+          if [ "$REF" = master ] && [ "$ARCH" = armeabi-v7a ]; then
+            latest=true
+          fi
+          cat > notes.md <<EOF
+          Personal test build of a modified fork, for $ARCH. **Not an official Kodi release:** it is
+          not made, supported or endorsed by Team Kodi or the XBMC Foundation. The official app is
+          at https://kodi.tv/download. Kodi is a registered trademark of the XBMC Foundation.
+
+          - Fork commit: $GITHUB_SERVER_URL/$GH_REPO/commit/$SHA
+          - Newest upstream commit in it: https://github.com/xbmc/xbmc/commit/$UPSTREAM
+          EOF
+          gh release create "build-$GITHUB_RUN_NUMBER" "apk/$APK" "apk/test-$ARCH.apk" \
+            --target "$SHA" --title "Fork test build $GITHUB_RUN_NUMBER ($ARCH)" \
+            --notes-file notes.md --latest="$latest"
