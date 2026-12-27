@@ -9,7 +9,6 @@
 #include "DebugRenderer.h"
 
 #include "DebugFrameTime.h"
-#include "DebugProbe.h"
 #include "OverlayRendererUtil.h"
 #include "ServiceBroker.h"
 #include "cores/VideoPlayer/DVDCodecs/Overlay/DVDOverlayLibass.h"
@@ -282,8 +281,6 @@ void CDebugRenderer::Initialize()
     return;
 
   m_adapter = std::make_shared<CSubtitlesAdapter>();
-
-  KODI::DEBUGPROBE::LogOnce();
 
   m_isInitialized = m_adapter->Initialize();
   if (!m_isInitialized)
