@@ -215,9 +215,15 @@ jobs:
             ~/.gradle/wrapper
           key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
 
+      # Without a zip around it, the artifact is named after the file
+      - name: Name the APK after the build
+        run: mv ./*.apk "$APK"
+        env:
+          APK: kodi-${{ inputs.arch }}-${{ github.run_number }}.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          name: kodi-${{ inputs.arch }}-${{ github.run_number }}
-          path: ${{ github.workspace }}/*.apk
+          path: kodi-${{ inputs.arch }}-${{ github.run_number }}.apk
+          archive: false
           if-no-files-found: error
