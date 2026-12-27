@@ -230,6 +230,7 @@
             <dependency type="visible">
               <or>
                 <condition on="property" name="supportsdolbyvision" />
+                <condition>HAS_MEDIACODEC</condition>
                 <condition>HAVE_WEBOS</condition>
               </or>
             </dependency>
