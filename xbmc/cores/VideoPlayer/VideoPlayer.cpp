@@ -1480,6 +1480,10 @@ void CVideoPlayer::Prepare()
   m_debugSeekStart.reset();
   m_debugSeekTime = -1;
   m_debugSeeks = 0;
+  {
+    std::unique_lock lock(m_StateSection);
+    m_debugMediaPath = m_item.GetDynPath();
+  }
 
   CFFmpegLog::SetLogLevel(1);
   SetPlaySpeed(DVD_PLAYSPEED_NORMAL);
@@ -6678,7 +6682,8 @@ void CVideoPlayer::GetDebugFrames(DEBUG_INFO_FRAMES& frames)
 
 std::string CVideoPlayer::GetDebugMediaPath()
 {
-  return m_item.GetDynPath();
+  std::unique_lock lock(m_StateSection);
+  return m_debugMediaPath;
 }
 
 void CVideoPlayer::UpdateClockSync(bool enabled)
