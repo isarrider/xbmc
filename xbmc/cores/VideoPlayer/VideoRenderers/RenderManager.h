@@ -24,6 +24,7 @@
 #include "windowing/Resolution.h"
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <list>
 #include <memory>
@@ -272,7 +273,7 @@ protected:
   CDebugRecorder m_debugRecorder;
   CDebugCadence m_debugCadence;
   CDebugNetwork m_debugNetwork;
-  XbmcThreads::EndTime<> m_recordSecondTimer;
+  std::chrono::steady_clock::time_point m_nextRecordSecond;
   std::string m_recordSettings; //!< the settings as last recorded
   bool m_recordNewPicture{false}; //!< a new picture was picked since the last recorded frame
   double m_recordLateMs{0.0}; //!< how late the last picked picture was

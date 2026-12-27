@@ -58,7 +58,7 @@ public:
     int thermalStatus{-1}; //!< Android's, negative if not known
   };
 
-  //! Judge again if the last time is a second ago
+  //! Judge again once a second
   void Update(const Input& input, Clock::time_point now = Clock::now());
   //! e.g. "Network too slow: 21 of 26 Mb/s · Kodi missed 3 refreshes in 10 s", or "OK"
   std::string GetSummary() const;
@@ -90,6 +90,7 @@ private:
   void Report(Kind kind, bool severe, std::string text);
 
   Clock::time_point m_lastUpdate;
+  Clock::time_point m_nextUpdate;
   Clock::time_point m_settled; //!< from when on dropped, late and uneven pictures count
   std::optional<Clock::time_point> m_buffered;
   bool m_checking{true};
