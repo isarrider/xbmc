@@ -54,6 +54,28 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      # The commit that is built, and the newest upstream commit it contains. The checkout has no
+      # history, so both histories are fetched apart from it, without any files.
+      - name: Name the build
+        id: name
+        env:
+          ARCH: ${{ inputs.arch }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          history="$RUNNER_TEMP/history"
+          git init -q --bare "$history"
+          git -C "$history" remote add fork "https://github.com/$GITHUB_REPOSITORY"
+          git -C "$history" remote add upstream https://github.com/xbmc/xbmc
+          git -C "$history" fetch -q --no-tags --filter=tree:0 fork "$sha"
+          git -C "$history" fetch -q --no-tags --filter=tree:0 upstream master
+          upstream=$(git -C "$history" merge-base "$sha" upstream/master)
+          rm -rf "$history"
+          {
+            echo "sha=$sha"
+            echo "upstream=$upstream"
+            echo "apk=kodi-$ARCH-$GITHUB_RUN_NUMBER-fork-${sha:0:8}-upstream-${upstream:0:8}.apk"
+          } | tee -a "$GITHUB_OUTPUT"
+
       - name: Install build packages
         run: |
           sudo apt-get update
@@ -219,11 +241,11 @@ jobs:
       - name: Name the APK after the build
         run: mv ./*.apk "$APK"
         env:
-          APK: kodi-${{ inputs.arch }}-${{ github.run_number }}.apk
+          APK: ${{ steps.name.outputs.apk }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:
-          path: kodi-${{ inputs.arch }}-${{ github.run_number }}.apk
+          path: ${{ steps.name.outputs.apk }}
           archive: false
           if-no-files-found: error
