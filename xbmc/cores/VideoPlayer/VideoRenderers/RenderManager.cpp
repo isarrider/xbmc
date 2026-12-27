@@ -290,6 +290,8 @@ bool CRenderManager::Configure()
     m_renderDebug = false;
     m_debugRecorder.Pause();
     m_debugRenderer.SetRecording(false);
+    m_debugRenderer.Dispose();
+    m_debugFrames = {};
     m_clockSync.Reset();
     m_dvdClock.SetVsyncAdjust(0);
     m_overlays.Reset();
