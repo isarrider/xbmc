@@ -3363,7 +3363,6 @@ void CVideoPlayer::HandleMessages()
         m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK) == 0 &&
         m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK_CHAPTER) == 0)
     {
-      KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
       CDVDMsgPlayerSeek& msg(*std::static_pointer_cast<CDVDMsgPlayerSeek>(pMsg));
 
       if (!m_State.canseek)
@@ -3386,6 +3385,7 @@ void CVideoPlayer::HandleMessages()
         }
       }
 
+      KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
       if (!msg.GetTrickPlay())
       {
         m_processInfo->SeekFinished(0);
