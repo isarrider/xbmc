@@ -9,6 +9,7 @@
 #include "DebugVerdict.h"
 
 #include "DebugEvents.h"
+#include "DebugInterval.h"
 #include "utils/StringUtils.h"
 
 #include <algorithm>
@@ -132,7 +133,7 @@ void CDebugVerdict::Report(Kind kind, bool severe, std::string text)
 
 void CDebugVerdict::Update(const Input& input, Clock::time_point now)
 {
-  if (now - m_lastUpdate < INTERVAL)
+  if (now < m_nextUpdate)
     return;
 
   const uint8_t events = KODI::DEBUG_EVENTS::Take(KODI::DEBUG_EVENTS::Graph::VERDICT);
@@ -149,6 +150,7 @@ void CDebugVerdict::Update(const Input& input, Clock::time_point now)
       m_buffered = now;
   }
   m_lastUpdate = now;
+  m_nextUpdate = KODI::DEBUG_INTERVAL::Next(m_nextUpdate, now, INTERVAL);
   m_checking = now < m_settled;
   m_problems.clear();
 

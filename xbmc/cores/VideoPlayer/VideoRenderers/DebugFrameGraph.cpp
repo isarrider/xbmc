@@ -362,8 +362,8 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
       m_audioMode = m_pendingAudioMode;
       m_redrawAll = true;
     }
-    // A new stream starts counting again
-    if (m_pendingFrames.count < m_frames.count)
+    // Not told by a lower count, as more packets can have come since
+    if (m_pendingFrames.restarts != m_frames.restarts)
       m_redrawAll = true;
   }
   const DEBUG_INFO_FRAMES& next = m_hasPending ? m_pendingFrames : m_frames;

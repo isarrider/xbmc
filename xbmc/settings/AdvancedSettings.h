@@ -469,7 +469,7 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
   private:
     //! The Player Debug Info options from Settings > Services > Player debug
     void LoadPlayerDebugSettings(const CSettings& settings);
-    //! Set the player debug settings of a preset, 1 to 4, 0 is Custom and changes nothing
+    //! Set the player debug settings of a preset, 0 is Custom and changes nothing
     void ApplyPlayerDebugPreset(int preset);
     bool m_applyingPlayerDebugPreset{false};
     void Initialize();

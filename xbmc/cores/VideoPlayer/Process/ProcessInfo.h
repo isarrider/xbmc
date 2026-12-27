@@ -176,6 +176,7 @@ protected:
   CCriticalSection m_videoFramesSection;
   std::vector<DEBUG_INFO_FRAME> m_videoFrames;
   uint64_t m_videoFrameCount{0};
+  uint64_t m_videoFrameRestarts{0};
   uint64_t m_videoFrameSerial{0};
   struct AudioSlot
   {

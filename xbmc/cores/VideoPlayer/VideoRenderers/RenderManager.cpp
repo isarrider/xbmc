@@ -11,6 +11,7 @@
 /* to use the same as player */
 #include "../VideoPlayer/DVDClock.h"
 #include "DebugFrameTime.h"
+#include "DebugInterval.h"
 #include "RenderFactory.h"
 #include "RenderFlags.h"
 #include "ServiceBroker.h"
@@ -290,6 +291,8 @@ bool CRenderManager::Configure()
     m_renderDebug = false;
     m_debugRecorder.Pause();
     m_debugRenderer.SetRecording(false);
+    m_debugRenderer.Dispose();
+    m_debugFrames = {};
     m_clockSync.Reset();
     m_dvdClock.SetVsyncAdjust(0);
     m_overlays.Reset();
@@ -848,9 +851,10 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
           timePart(&FrameRecord::gatherFrames);
           m_debugRenderer.SetInfo(info, m_debugFrames);
           timePart(&FrameRecord::gatherLines);
-          if (m_debugRecorder.IsRecording() && m_recordSecondTimer.IsTimePast())
+          if (const auto now = std::chrono::steady_clock::now();
+              m_debugRecorder.IsRecording() && now >= m_nextRecordSecond)
           {
-            m_recordSecondTimer.Set(1000ms);
+            m_nextRecordSecond = KODI::DEBUG_INTERVAL::Next(m_nextRecordSecond, now, 1s);
             AddRecordedSecond(info);
             timePart(&FrameRecord::gatherSecond);
           }
@@ -1124,7 +1128,7 @@ void CRenderManager::UpdateRecording()
     header.push_back(settings);
     m_debugRecorder.Start(m_playerPort->GetDebugMediaPath(), header);
     m_debugRenderer.SetRecording(true);
-    m_recordSecondTimer.SetExpired();
+    m_nextRecordSecond = {};
     m_recordSettings = settings;
   }
   else if (settings != m_recordSettings)

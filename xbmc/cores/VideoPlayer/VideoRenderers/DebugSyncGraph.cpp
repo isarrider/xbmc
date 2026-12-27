@@ -10,6 +10,7 @@
 
 #include "DebugEvents.h"
 #include "DebugInfo.h"
+#include "DebugInterval.h"
 #include "utils/StringUtils.h"
 
 #include <algorithm>
@@ -50,7 +51,7 @@ void CDebugSyncGraph::Update(const DEBUG_INFO_AUDIO_SYNC& sync, Clock::time_poin
     return;
   }
   m_lastSample = now;
-  m_nextSample = now + SAMPLE_INTERVAL;
+  m_nextSample = KODI::DEBUG_INTERVAL::Next(m_nextSample, now, SAMPLE_INTERVAL);
 
   // A new stream counts from zero again
   const bool corrected = sync.corrections > m_corrections;

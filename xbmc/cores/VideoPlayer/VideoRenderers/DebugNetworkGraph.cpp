@@ -10,6 +10,7 @@
 
 #include "DebugEvents.h"
 #include "DebugInfo.h"
+#include "DebugInterval.h"
 #include "utils/StringUtils.h"
 
 #include <algorithm>
@@ -55,7 +56,7 @@ void CDebugNetworkGraph::Update(const DEBUG_INFO_NETWORK& network,
     return;
   }
   m_lastSample = now;
-  m_nextSample = now + SAMPLE_INTERVAL;
+  m_nextSample = KODI::DEBUG_INTERVAL::Next(m_nextSample, now, SAMPLE_INTERVAL);
 
   m_fileRate = static_cast<float>(network.fileRate * 8 / 1e6);
   // A stalled source has no measurement until it delivers again

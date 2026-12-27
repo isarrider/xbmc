@@ -26,6 +26,7 @@ set(SOURCES BaseRenderer.cpp
 set(HEADERS BaseRenderer.h
             ColorManager.h
             DebugInfo.h
+            DebugInterval.h
             OverlayRenderer.h
             OverlayRendererUtil.h
             RenderFactory.h

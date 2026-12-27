@@ -26,6 +26,8 @@ class CDebugThreadUsage
 {
 public:
   explicit CDebugThreadUsage(CDebugDrawThread& drawThread) : m_drawThread(drawThread) {}
+  //! Waits for a running reading, which uses members destroyed before m_job
+  ~CDebugThreadUsage() { m_job.Wait(); }
 
   //! e.g. "VideoPlayerVide x13 182%, ActiveAE 9%", empty if not available. Read once a second on
   //! the draw thread, as reading every thread's stat file took milliseconds on slow devices, so

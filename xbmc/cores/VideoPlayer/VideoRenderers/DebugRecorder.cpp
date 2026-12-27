@@ -11,6 +11,7 @@
 #include "ServiceBroker.h"
 #include "URL.h"
 #include "filesystem/File.h"
+#include "jobs/JobManager.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
@@ -22,6 +23,7 @@
 #include <ctime>
 #include <mutex>
 #include <string_view>
+#include <utility>
 
 using namespace KODI::DEBUG_FRAME_TIME;
 
@@ -77,15 +79,16 @@ std::string Quote(const std::string& value)
 }
 } // namespace
 
-CDebugRecorder::CDebugRecorder() : CThread("DebugRecorder")
-{
-}
+CDebugRecorder::CDebugRecorder() = default;
 
 CDebugRecorder::~CDebugRecorder()
 {
-  // The final batch is written by Process() before it returns
   Stop();
-  StopThread(true);
+  // The player is destroyed on the application's thread, which must not wait for a slow share.
+  // The job lets go of the writer itself, as jobs are deleted under the job manager's lock.
+  if (const auto jobs = CServiceBroker::GetJobManager(); jobs && m_writer)
+    jobs->Submit([writer = std::move(m_writer)]() mutable { writer.reset(); },
+                 CJob::PRIORITY_DEDICATED);
 }
 
 void CDebugRecorder::Start(const std::string& mediaPath, const std::vector<std::string>& header)
@@ -122,8 +125,8 @@ void CDebugRecorder::Start(const std::string& mediaPath, const std::vector<std::
     m_session = true;
   }
 
-  if (!IsRunning())
-    Create();
+  if (!m_writer)
+    m_writer = std::make_shared<CWriter>();
   m_lastDump = std::chrono::steady_clock::now();
   KODI::DEBUG_FRAME_TIME::SetRecording(true);
   m_recording = true;
@@ -191,16 +194,33 @@ void CDebugRecorder::AddNote(const std::string& note)
 void CDebugRecorder::Dump(bool close)
 {
   m_lastDump = std::chrono::steady_clock::now();
+  Batch batch = m_current;
+  batch.close = close;
+  m_writer->Add(std::move(batch));
+  m_current.entries.clear();
+}
+
+CDebugRecorder::CWriter::CWriter() : CThread("DebugRecorder")
+{
+  Create();
+}
+
+CDebugRecorder::CWriter::~CWriter()
+{
+  // The final batch is written by Process() before it returns
+  StopThread(true);
+}
+
+void CDebugRecorder::CWriter::Add(Batch batch)
+{
   {
     std::unique_lock lock(m_section);
-    m_queue.push_back(m_current);
-    m_queue.back().close = close;
+    m_queue.push_back(std::move(batch));
   }
-  m_current.entries.clear();
   m_wake.Set();
 }
 
-void CDebugRecorder::Process()
+void CDebugRecorder::CWriter::Process()
 {
   while (!m_bStop)
   {
@@ -210,7 +230,7 @@ void CDebugRecorder::Process()
   WriteQueued();
 }
 
-void CDebugRecorder::WriteQueued()
+void CDebugRecorder::CWriter::WriteQueued()
 {
   while (true)
   {
@@ -256,7 +276,7 @@ void CDebugRecorder::WriteQueued()
   }
 }
 
-bool CDebugRecorder::Open(const Batch& batch)
+bool CDebugRecorder::CWriter::Open(const Batch& batch)
 {
   for (const std::string& path : {batch.target, batch.fallback})
   {
@@ -284,7 +304,7 @@ bool CDebugRecorder::Open(const Batch& batch)
   return false;
 }
 
-std::string CDebugRecorder::Format(const Batch& batch) const
+std::string CDebugRecorder::CWriter::Format(const Batch& batch)
 {
   std::string text;
   text.reserve(batch.entries.size() * 160);

@@ -32,16 +32,16 @@ class CFile;
  *
  * The file goes next to the video, or to special://temp/ where that can't be written. The render
  * thread only collects compact entries. A thread of its own formats and writes them once a
- * minute, when the overlay is closed and when playback stops, so the render thread never waits
- * for the disk or the network.
+ * minute, when the overlay is closed and when playback stops, so neither the render thread nor
+ * closing the player waits for the disk or the network.
  *
  * All functions except the destructor must be called from the render thread.
  */
-class CDebugRecorder : private CThread
+class CDebugRecorder
 {
 public:
   CDebugRecorder();
-  ~CDebugRecorder() override;
+  ~CDebugRecorder();
 
   /*!
    * \brief Start recording, or continue in the same file if this file was recorded before in this
@@ -76,29 +76,39 @@ private:
     bool close{false};
   };
 
-  void Process() override;
+  //! Formats and writes the batches on a thread of its own. Destroying it waits for the last one.
+  class CWriter : private CThread
+  {
+  public:
+    CWriter();
+    ~CWriter() override;
+    void Add(Batch batch);
+
+  private:
+    void Process() override;
+    void WriteQueued();
+    //! Open the target or the fallback, and write the header
+    bool Open(const Batch& batch);
+    static std::string Format(const Batch& batch);
+
+    CCriticalSection m_section;
+    CEvent m_wake;
+    std::deque<Batch> m_queue; //!< guarded by m_section
+
+    // Writer thread
+    std::unique_ptr<XFILE::CFile> m_file;
+    //! The session the open file belongs to, also kept when opening failed, so it is tried once
+    std::string m_openTarget;
+  };
+
   //! Hand the collected entries to the writer
   void Dump(bool close);
-  void WriteQueued();
-  //! Open the target or the fallback, and write the header
-  bool Open(const Batch& batch);
-  std::string Format(const Batch& batch) const;
 
-  // Render thread
   bool m_recording{false};
   bool m_session{false}; //!< a file was started in this playback and not closed yet
   std::string m_mediaPath;
   Batch m_current;
   CDebugSession m_summary;
   std::chrono::steady_clock::time_point m_lastDump;
-
-  // Shared with the writer
-  CCriticalSection m_section;
-  CEvent m_wake;
-  std::deque<Batch> m_queue;
-
-  // Writer thread
-  std::unique_ptr<XFILE::CFile> m_file;
-  //! The session the open file belongs to, also kept when opening failed, so it is tried once
-  std::string m_openTarget;
+  std::shared_ptr<CWriter> m_writer; //!< created with the first recording
 };
