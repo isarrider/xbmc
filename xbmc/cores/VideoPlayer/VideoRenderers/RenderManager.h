@@ -292,6 +292,7 @@ protected:
     double m_error;
     int m_errCount;
     double m_syncOffset;
+    bool m_hasOffset;
     bool m_enabled;
   };
   CClockSync m_clockSync;
