@@ -43,15 +43,15 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](http
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen | 1,129 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
-| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing | 79 | in #31777 |
+| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and CodeRabbit's findings | 191 | in #31777 |
 | **Playback** | | | |
 | [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. HDR10 works, Dolby Vision needs a test |
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 358 | Stays in this fork |
-| **Total** | 116 lines removed, 108 files changed | **11,715** | |
+| This README and the rest | Also the workflow that archives branches | 370 | Stays in this fork |
+| **Total** | 116 lines removed, 108 files changed | **11,839** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -76,7 +76,7 @@ By default, all lines of the Player Debug Info except Renderer are shown, and th
 
 **`Audio out:`** shows what goes to the audio device:
 
-- Passthrough: `passthrough E-AC-3, 48 kHz · delay 180 ms`
+- Passthrough: `passthrough E-AC-3, 48 kHz · delay 180 ms`, also when Kodi packs it for the receiver (the "IEC packer" devices)
 - Decoded: `PCM 5.1 float, 48 kHz · from ff-eac3, 6 channels · delay 210 ms`, also with `resampled from` or `encoded to AC-3`
 - The delay is the time until audio handed over now is heard.
 
@@ -118,9 +118,9 @@ The Frame sizes line shows `1 s max`, the highest bitrate over one second in the
 | `Frames:` | `late N (x/min)` | Frames that came over 1.5 refresh intervals after the one before. These are the ones you see as a stutter. |
 | `Cadence:` | `23.976 fps on 59.940 Hz · 3:2, refresh not matched · off-pattern 4 in 10 s` | How many refreshes each picture should stay, whether the refresh rate matches within 0.05 %, and how many pictures didn't keep to the pattern |
 | `Decoder:` | `ff-vc1 (sw, 6 threads) · waits 0.2 ms/frame, max 0.3 of 41.7 · dropped 0` | How long the player waited for the decoder. This isn't the decoding time: a wait near the frame duration means that the decoder can't keep up. |
-| `HDR:` | `Dolby Vision P8.1 L6, HDR10 base · MaxCLL 1000 / MaxFALL 400 nits` | The format, the light levels and the mastering display. A second line shows what goes to the display and which formats it reports. |
+| `HDR:` | `Dolby Vision P8.1 L6, HDR10 base · MaxCLL 1000 / MaxFALL 400 nits` | The format, the light levels and the mastering display. A second line shows the decoder, what it was opened for and which formats the display reports. |
 
-- **HDR output:** it goes by the decoder. `amc-dvhe` and `amc-dvh1` are Dolby Vision, any other is taken as the base layer. Some devices play Dolby Vision with the normal decoder and some TVs don't report it, so only the TV's own display is certain.
+- **HDR decoder:** e.g. `decoder: amc-hevc for HDR10 · display reports: HDR10, HLG`. Android's Dolby Vision decoders are `amc-dvhe`, `amc-dvh1` and `amc-dav1`. Where the picture goes from there isn't known: some devices play Dolby Vision with the normal decoder and some TVs don't report it, so only the TV's own display is certain.
 - **A/V sync graphic:** how far the audio was ahead or behind over the last minute, with the limit from which Kodi corrects it. A steady slope means that the clocks drift apart, a jump next to an event points to that event.
 - **Events in the graphs:** seeks (white), dialogs (yellow), refresh rate changes (cyan) and buffering (red). Running dry within 5 s of caching isn't marked, since Kodi often does that after a start or seek.
 - **Lines at the bottom:** chosen lines are shown at the other edge, on the same side. The frame size graph ends above them.
@@ -151,8 +151,8 @@ The `Threads:` line has the busiest threads of the last second in percent of one
 
 While the Player Debug Info is shown, every rendered frame is written to a CSV file, to find the cause of slow frames afterwards.
 
-- **Where:** next to the video as `<video file>.playerdebug-<date>_<time>.csv`, also on SMB and NFS shares. Where that isn't possible, in `special://temp/`. `kodi.log` and the settings menu say where.
-- **When:** once a minute, when the overlay is closed and when playback stops. At most the last minute is lost in a crash. A slow share can't freeze Kodi.
+- **Where:** next to the video as `<video file>.playerdebug-<date>_<time>.csv`, also on SMB and NFS shares. Where that isn't possible, also because the share is full, in `special://temp/`. `kodi.log` and the settings menu say where.
+- **When:** once a minute, when the overlay is closed and when playback stops. At most the last minute is lost in a crash. A slow share can't freeze Kodi. If a write fails, a line in the file says that rows are missing.
 - **Header:** device, Kodi version, screen, video, decoder and settings. A setting changed during playback gets its own line.
 - **One row per frame:** the time of each phase, e.g. presenting (`swap_ms`), the GUI (`gui_ms`), the video (`video_ms`), subtitles (`subs_ms`), the overlay (`overlay_ms`) and between frames (`process_ms`, `framemove_ms`, `begin_render_ms`), the CPU time (`ran_ms`), and the player's view, e.g. new, late and skipped pictures.
 - **One `S` row per second:** the cache, the read rate, the open window and dialogs, and the values of the lines, also of hidden ones.
@@ -195,6 +195,18 @@ In fullscreen video, a long press with two fingers opens and closes the Player D
 - Seeks that the player skips no longer restart the graph or the verdict, and two quick seeks leave no old dots.
 - Everything sampled once a second now really is. Before, 10 s could take up to 11.2 s.
 - Closing the overlay waits for the Threads line's reading, and the recorder no longer reads the played item while it is replaced.
+
+From CodeRabbit's review of [#31777](https://github.com/xbmc/xbmc/pull/31777), 24 of its 27 points:
+
+- The settings show the last recording. Kodi dropped this row before.
+- Passthrough through an "IEC packer" device no longer shows as PCM, and the HDR line no longer guesses what goes to the display.
+- A recording loses no rows if a share takes only a part of a write (879 of 1,000 in a test).
+- The audio line in the frame size graph has no gaps with long audio packets such as FLAC, and the graph stays when its settings change while paused.
+- The network line starts anew when the overlay is shown again, and the verdict counts several audio corrections within a second.
+- Setting a preset and a line at the same moment from two places can't freeze Kodi.
+- Smaller ones for 3D videos, EDL cuts, a cache on disk, macOS, X11, old Direct3D and graphics without enough room.
+
+Left as they are: what happens while the overlay is hidden counts in the summary on purpose, and two points make hardly any difference.
 
 #### Dolby Vision profile 7
 
