@@ -43,15 +43,15 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](http
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen | 1,129 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
-| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and CodeRabbit's findings | 191 | in #31777 |
+| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of two AI reviews | 487 | in #31777 |
 | **Playback** | | | |
 | [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. HDR10 works, Dolby Vision needs a test |
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 370 | Stays in this fork |
-| **Total** | 116 lines removed, 108 files changed | **11,839** | |
+| This README and the rest | Also the workflow that archives branches | 383 | Stays in this fork |
+| **Total** | 119 lines removed, 111 files changed | **12,148** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -101,7 +101,7 @@ How it stays cheap:
 - It is updated at most four times a second, and only the changed columns are drawn and uploaded: about 90 kB instead of 2.9 MB per update on a 1080p GUI.
 - The drawing happens on a thread of its own (`DebugDraw`). A change of scale is uploaded in steps, not as 26 MB in one frame.
 - It alternates between two textures, so the GPU can still read one while the other is updated.
-- While it is off, no packet sizes are collected. Its memory is freed when the overlay is closed.
+- While it is off, no packet sizes are collected. While it is on, they are also collected with the overlay closed, so the graph is filled when it opens. Its memory is freed when the overlay is closed.
 
 Tried and taken back: handling a lost EGL context (Kodi on Android creates it only once), and reusing the texture storage for every full upload (it affected every texture in Kodi and can stall PowerVR and Mali GPUs).
 
@@ -118,9 +118,9 @@ The Frame sizes line shows `1 s max`, the highest bitrate over one second in the
 | `Frames:` | `late N (x/min)` | Frames that came over 1.5 refresh intervals after the one before. These are the ones you see as a stutter. |
 | `Cadence:` | `23.976 fps on 59.940 Hz · 3:2, refresh not matched · off-pattern 4 in 10 s` | How many refreshes each picture should stay, whether the refresh rate matches within 0.05 %, and how many pictures didn't keep to the pattern |
 | `Decoder:` | `ff-vc1 (sw, 6 threads) · waits 0.2 ms/frame, max 0.3 of 41.7 · dropped 0` | How long the player waited for the decoder. This isn't the decoding time: a wait near the frame duration means that the decoder can't keep up. |
-| `HDR:` | `Dolby Vision P8.1 L6, HDR10 base · MaxCLL 1000 / MaxFALL 400 nits` | The format, the light levels and the mastering display. A second line shows the decoder, what it was opened for and which formats the display reports. |
+| `HDR:` | `Dolby Vision P8.1 L6, HDR10 base · MaxCLL 1000 / MaxFALL 400 nits` | The format, the light levels and the mastering display. A second line shows which formats the display reports, e.g. `display reports: HDR10, HLG`. |
 
-- **HDR decoder:** e.g. `decoder: amc-hevc for HDR10 · display reports: HDR10, HLG`. Android's Dolby Vision decoders are `amc-dvhe`, `amc-dvh1` and `amc-dav1`. Where the picture goes from there isn't known: some devices play Dolby Vision with the normal decoder and some TVs don't report it, so only the TV's own display is certain.
+- **What the TV really shows** can't be told: some devices play Dolby Vision with the normal decoder and some TVs don't report it, so only the TV's own display is certain. The `Decoder:` line shows the decoder that Kodi uses. Android's Dolby Vision decoders are `amc-dvhe`, `amc-dvh1` and `amc-dav1`.
 - **A/V sync graphic:** how far the audio was ahead or behind over the last minute, with the limit from which Kodi corrects it. A steady slope means that the clocks drift apart, a jump next to an event points to that event.
 - **Events in the graphs:** seeks (white), dialogs (yellow), refresh rate changes (cyan) and buffering (red). Running dry within 5 s of caching isn't marked, since Kodi often does that after a start or seek.
 - **Lines at the bottom:** chosen lines are shown at the other edge, on the same side. The frame size graph ends above them.
@@ -151,9 +151,9 @@ The `Threads:` line has the busiest threads of the last second in percent of one
 
 While the Player Debug Info is shown, every rendered frame is written to a CSV file, to find the cause of slow frames afterwards.
 
-- **Where:** next to the video as `<video file>.playerdebug-<date>_<time>.csv`, also on SMB and NFS shares. Where that isn't possible, also because the share is full, in `special://temp/`. `kodi.log` and the settings menu say where.
+- **Where:** next to the video as `<video file>.playerdebug-<date>_<time>.csv`, also on SMB and NFS shares. Where that isn't possible, also because the share is full, and for FTP and WebDAV, in `special://temp/`. Each video of a playlist gets its own file. `kodi.log` and the settings menu say where.
 - **When:** once a minute, when the overlay is closed and when playback stops. At most the last minute is lost in a crash. A slow share can't freeze Kodi. If a write fails, a line in the file says that rows are missing.
-- **Header:** device, Kodi version, screen, video, decoder and settings. A setting changed during playback gets its own line.
+- **Header:** device, Kodi version, screen, the video's name, decoder and settings. A setting changed during playback gets its own line.
 - **One row per frame:** the time of each phase, e.g. presenting (`swap_ms`), the GUI (`gui_ms`), the video (`video_ms`), subtitles (`subs_ms`), the overlay (`overlay_ms`) and between frames (`process_ms`, `framemove_ms`, `begin_render_ms`), the CPU time (`ran_ms`), and the player's view, e.g. new, late and skipped pictures.
 - **One `S` row per second:** the cache, the read rate, the open window and dialogs, and the values of the lines, also of hidden ones.
 - **`# summary` lines at the end:** length, late frames, dropped pictures, bitrates, audio corrections, the slowest network speed, the lowest cache level, seeks, and how long the verdict was OK.
@@ -186,7 +186,7 @@ Kodi had libass lay out the whole text for every frame, even when nothing had ch
 
 #### Two-finger gestures
 
-In fullscreen video, a long press with two fingers opens and closes the Player Debug Info, and a swipe right with two fingers the Player Process Info. Both gestures were unused there. Remotes and keyboards aren't affected.
+In fullscreen video, a long press with two fingers opens and closes the Player Debug Info, and a swipe right with two fingers the Player Process Info. Both gestures were unused there. Remotes and keyboards aren't affected. On iPhones, iPads and Windows, the long press doesn't work, because Kodi doesn't get the second finger there.
 
 #### Fixes from a review
 
@@ -205,6 +205,19 @@ From CodeRabbit's review of [#31777](https://github.com/xbmc/xbmc/pull/31777), 2
 - The network line starts anew when the overlay is shown again, and the verdict counts several audio corrections within a second.
 - Setting a preset and a line at the same moment from two places can't freeze Kodi.
 - Smaller ones for 3D videos, EDL cuts, a cache on disk, macOS, X11, old Direct3D and graphics without enough room.
+
+From `kodi-review`'s review of the same PR, with 60 findings:
+
+- The path of the last recording and the preset are set on Kodi's main thread. Otherwise Kodi could crash with the settings window open.
+- `No data from the source` only appears when the source really is asked. Before, it could also appear while the cache only waited.
+- The lowest cache level in the summary leaves out the end of the file, where the cache always runs empty.
+- The frame size graph no longer joins packets from before and after a jump, or from before it was switched off.
+- The sync error has fractions of a millisecond, so slow drifts are measured correctly.
+- After opening, no line starts with old values. Each second in the frame time graphic is judged by its own refresh rate.
+- Another text position chosen while the overlay is open applies the next time it opens. Before, the lines were turned upside down.
+- Many texts, comments and includes.
+
+Not done yet: reading the usage per core on the overlay's own thread, and the strongest second in videos with a variable frame rate, where it can be too high or too low.
 
 Left as they are: what happens while the overlay is hidden counts in the summary on purpose, and two points make hardly any difference.
 
