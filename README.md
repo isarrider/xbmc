@@ -32,15 +32,15 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | Change | In short | Lines added | State |
 |---|---|--:|---|
 | **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Stays in this fork.** [#31777](https://github.com/xbmc/xbmc/pull/31777) was opened for its review comments |
-| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,636 | in #31777 |
+| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,696 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 1,769 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
-| [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,182 | in #31777 |
-| [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,638 | in #31777 |
-| [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 988 | in #31777 |
+| [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,189 | in #31777 |
+| [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,654 | in #31777 |
+| [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 991 | in #31777 |
 | [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads | 289 | in #31777 |
 | [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file | 713 | in #31777 |
-| [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen | 1,129 | in #31777 |
+| [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen, lines shown as graphics are hidden | 1,180 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
 | [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of three AI reviews | 605 | in #31777 |
@@ -52,8 +52,8 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 411 | Stays in this fork |
-| **Total** | 136 lines removed, 115 files changed | **12,733** | |
+| This README and the rest | Also the workflow that archives branches | 427 | Stays in this fork |
+| **Total** | 136 lines removed, 115 files changed | **12,886** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -88,6 +88,8 @@ By default, all lines of the Player Debug Info except Renderer are shown, and th
 - The blue area is how full the cache is. Playback stops when it is used up.
 - The curve is the speed of the source: green from twice the file's average bitrate, orange below that, red below the average (the dashed line). It falls before the area does.
 - The heading, e.g. `19 of 85 Mb/s`, is the file's average and the speed the source can deliver. It isn't the current traffic, because Kodi only reads in short bursts while the cache is full.
+- The bar shows how many times faster the source is than the file needs, e.g. `x3.4`. It is full at 4 times and has the colours of the curve.
+- The dot with a number marks the slowest second of the last minute, in Mb/s.
 - It is only shown for files read through the cache.
 
 #### Frame size graph
@@ -124,7 +126,7 @@ The Frame sizes line shows `1 s max`, the highest bitrate over one second in the
 | `HDR:` | `Dolby Vision P8.1 L6, HDR10 base · MaxCLL 1000 / MaxFALL 400 nits` | The format, the light levels and the mastering display. A second line shows which formats the display reports, e.g. `display reports: HDR10, HLG`. |
 
 - **What the TV really shows** can't be told: some devices play Dolby Vision with the normal decoder and some TVs don't report it, so only the TV's own display is certain. The `Decoder:` line shows the decoder that Kodi uses. Android's Dolby Vision decoders are `amc-dvhe`, `amc-dvh1` and `amc-dav1`.
-- **A/V sync graphic:** how far the audio was ahead or behind over the last minute, with the limit from which Kodi corrects it. A steady slope means that the clocks drift apart, a jump next to an event points to that event.
+- **A/V sync graphic:** how far the audio was ahead or behind over the last minute, with the limit from which Kodi corrects it. A steady slope means that the clocks drift apart, a jump next to an event points to that event. The bar shows how much of that limit is used: green up to half of it, orange up to the limit, red above. Without a limit, e.g. when audio is resampled, there is no bar.
 - **Events in the graphs:** seeks (white), dialogs (yellow), refresh rate changes (cyan) and buffering (red). Running dry within 5 s of caching isn't marked, since Kodi often does that after a start or seek.
 - **Lines at the bottom:** chosen lines are shown at the other edge, on the same side. The frame size graph ends above them.
 - Late frames aren't counted for two seconds after a refresh rate switch.
@@ -135,7 +137,7 @@ The Frame sizes line shows `1 s max`, the highest bitrate over one second in the
 - **`Frames:`** has the average and slowest frame of the last second against the time available per frame, the render thread's CPU time, and `n over (m in 10 s)`, the frames that took too long. Where the device allows it, also the GPU time, Kodi's share of the GPU and the Mali GPU clock.
 - **`Overlay:`** is what the overlay itself adds to the frame times, split into text and each graphic.
 - **`Background:`** is what the overlay's own threads did. This costs no frames.
-- **The frame time graphic** shows the last minute: the average as a line, the slowest frame of each second as a band with a red dot where it was too slow, and the GPU time in blue.
+- **The frame time graphic** shows the last minute: the average as a line, the slowest frame of each second as a band with a red dot where it was too slow, and the GPU time in blue. Its heading, e.g. `max 74 ms` and `late 5`, is the slowest frame and the number of late frames of that minute.
 
 What a device doesn't let Kodi read is left out, see [Debug probe results](#debug-probe-results).
 
@@ -147,7 +149,7 @@ What a device doesn't let Kodi read is left out, see [Debug probe results](#debu
 - **History:** each core has a dashed line at its own average in its colour. The total's bar is made of one piece per core in that core's colour.
 - **Clock speed:** white, with the current value in GHz at each core. The top is the core's highest clock, or the highest one seen so far where Kodi can't read it. Cores that share a clock show the same one.
 - **Late frames:** the history has a red mark in each second in which Kodi drew a frame too late, so load, clock and memory can be compared with the stutter.
-- **Memory:** in GB, purple is Kodi's, grey is everything else, and the rest is free. The history shows it over the last minute. The free memory turns orange below 10 % of the total (at most 1 GB), and red below 5 % (at most 0.5 GB). It can be switched off.
+- **Memory:** in GB, purple is Kodi's, grey is everything else, and the rest is free. The history shows it over the last minute. The free memory turns orange below 10 % of the total (at most 1 GB), and red below 5 % (at most 0.5 GB). Below about 0.1 GB, a value is in MB, e.g. `82M`. The memory can be switched off.
 - **Temperature:** the history has a strip with Android's thermal status in the colours of the `System:` line. It needs Android 11, so the Fire TV Stick 4K Max doesn't show it.
 - Clock and memory need Linux or Android.
 
@@ -182,6 +184,19 @@ What the recordings on the Fire TV Stick 4K Max with a 4K GUI have shown so far:
 #### Settings menu
 
 Settings → Services → Player debug, at the Expert level. It has the lines, presets, text size and background, positions, graphics and the recording. All of them are listed in [Using the test builds](#using-the-test-builds). If text and graphics are set to the same corner, the graphics move to the other side.
+
+**Hide lines shown as graphics** keeps the text short:
+
+| Line | Hidden while this is on screen |
+|---|---|
+| `Cores:` | the CPU graphic |
+| `System:` | the CPU graphic with the memory |
+| `Frames:` | the frame time graphic |
+| `Network:` | the network graphic |
+
+- `System:`, `Frames:` and `Network:` come back while they are about a playback problem, in red or orange if problem lines are highlighted. `Cores:` stays hidden, as the verdict has no problem that points to it.
+- If a graphic is missing, e.g. the network graphic for local files or without room for it, its line is shown.
+- The graphics leave out some details, e.g. the time available per frame in numbers for each second, the thermal headroom and the GPU's clock. They are in the recording, or on screen with this setting off.
 
 #### Cheaper text
 
@@ -322,6 +337,7 @@ What the probe found Kodi is allowed to read, as a base for further debug lines:
 | Show | Preset: Custom, Verdict only, Basic, Performance, Bitrate, Everything. Sets the lines, the CPU graphic, the frame time graphic, the A/V sync graphic, the network graphic and the frame size graph with its frame types for a purpose; changing one of them switches back to Custom | Custom |
 | Show | Lines, in this order on screen: Audio, Video, Player, Network, Frame sizes, Cores, System, Frames, Cadence, Decoder, Overlay, Background, Threads, VSync, Content geometry, Audio output, HDR, Renderer (the Video Debug Info's lines), Verdict. Each line is switched here only | all but Renderer |
 | Show | Highlight problem lines: names of lines with a playback problem in red or orange | on |
+| Show | Hide lines shown as graphics: Cores, System, Frames and Network, while there is no problem with them | on |
 | Layout | Text size | 100 % |
 | Layout | Text background (dark box behind each line) | off |
 | Layout | Text position | top left |
