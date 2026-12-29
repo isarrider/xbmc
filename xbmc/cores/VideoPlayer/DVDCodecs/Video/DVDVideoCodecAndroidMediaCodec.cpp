@@ -671,7 +671,12 @@ bool CDVDVideoCodecAndroidMediaCodec::Open(CDVDStreamInfo &hints, CDVDCodecOptio
         const bool notHasHDR10fallback =
             (m_hints.dovi.dv_profile == 4 || m_hints.dovi.dv_profile == 5);
 
-        if (mediaCodecSupportsDovi && (displaySupportsDovi || notHasHDR10fallback))
+        // Converting profile 7 is off by default. If it's enabled, use the dvhe decoder too, as some
+        // displays support Dolby Vision without reporting it.
+        const bool convertProfile7 = m_hints.dovi.dv_profile == 7 && convertDovi;
+
+        if (mediaCodecSupportsDovi &&
+            (displaySupportsDovi || notHasHDR10fallback || convertProfile7))
         {
           m_mime = "video/dolby-vision";
           m_formatname = isDvhe ? "amc-dvhe" : "amc-dvh1";
