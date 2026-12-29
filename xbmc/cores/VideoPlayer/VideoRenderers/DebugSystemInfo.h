@@ -54,7 +54,8 @@ public:
   void AddTextLayoutTime(std::chrono::nanoseconds time);
   //! e.g. "CPU 1.33 / 2.37 GHz  RAM Kodi 350 MB, free 5.1 GB  Thermal ok 0.65"
   std::string GetSystemSummary() const;
-  //! e.g. "3.2 ms (cpu 2.4), max 7.9 of 16.7 ms, 19% busy  GPU 2.1 ms, 13% @ 590 MHz"
+  //! e.g. "3.2 ms (cpu 2.4), max 7.9 of 16.7 ms, 0 over (0 in 10 s), 19% busy, late 0 (0.0/min)
+  //! GPU 2.1 ms, 13% @ 590 MHz"
   std::string GetFrameSummary() const;
   //! Frames that missed a refresh since the overlay was opened
   int GetLateFrames() const { return m_lateTotal; }
@@ -87,18 +88,21 @@ public:
 private:
   struct Sample
   {
-    float averageMs;
-    float maxMs;
-    float gpuMs; //!< negative if not available
-    float cpuMs; //!< the part of averageMs the render thread actually ran
+    float averageMs{0.0f};
+    float maxMs{0.0f};
+    float gpuMs{-1.0f}; //!< negative if not available
+    float cpuMs{-1.0f}; //!< the part of averageMs the render thread ran, negative if unknown
     //! Share of the second the render thread ran for frames. Not the time they took, as that
     //! includes waiting for a free buffer, which the driver does either while presenting or at the
     //! start of the next frame, switching between both after a slow frame.
-    float busyPercent;
-    float gpuPercent; //!< share of the second the GPU spent on Kodi's frames, negative if unknown
-    int overBudget; //!< frames that took longer than the budget
-    int late; //!< frames that missed a refresh
-    uint8_t events; //!< KODI::DEBUG_EVENTS in this second
+    //! Negative if unknown.
+    float busyPercent{-1.0f};
+    float gpuPercent{
+        -1.0f}; //!< share of the second the GPU spent on Kodi's frames, negative if unknown
+    int overBudget{0}; //!< frames that took longer than the budget
+    int late{0}; //!< frames that missed a refresh
+    uint8_t events{0}; //!< KODI::DEBUG_EVENTS in this second
+    float budgetMs{0.0f}; //!< the time per frame then, which changes with the refresh rate
   };
 
   void ReadClusters();
@@ -155,7 +159,7 @@ private:
   std::array<float, 3> m_graphicMaxDrawCpuMs{};
   unsigned int m_graphMaxRectsShown{0};
   size_t m_graphMaxBytesShown{0};
-  Sample m_current{0.0f, 0.0f, -1.0f, 0.0f, 0.0f, -1.0f, 0, 0, 0};
+  Sample m_current;
   //! Oldest first, at most one minute
   std::vector<Sample> m_history;
   // Since the overlay was shown, for the rate per minute

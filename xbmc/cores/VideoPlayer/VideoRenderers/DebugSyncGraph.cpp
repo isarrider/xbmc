@@ -22,7 +22,8 @@ namespace
 constexpr auto SAMPLE_INTERVAL = std::chrono::seconds(1);
 // Longer gaps mean the overlay was hidden, so the history would have a hole
 constexpr auto MAX_SAMPLE_GAP = std::chrono::seconds(3);
-// Between the samples of the Threads and Cores lines, see DebugThreadUsage.cpp
+// Apart from the network graphic's samples when both start together. The others are taken at fixed
+// points of the clock's second, so they can still coincide with these.
 constexpr auto SAMPLE_PHASE = std::chrono::milliseconds(200);
 
 constexpr uint32_t COLOR_ZERO = 0x73FFFFFF;
@@ -39,8 +40,9 @@ void CDebugSyncGraph::Update(const DEBUG_INFO_AUDIO_SYNC& sync, Clock::time_poin
     return;
 
   using KODI::DEBUG_EVENTS::Graph;
+  // Not buffering, which has the colour of a correction and is marked in the network graphic
   const uint8_t events = KODI::DEBUG_EVENTS::Take(Graph::AUDIO_SYNC) &
-                         ~static_cast<uint8_t>(KODI::DEBUG_EVENTS::DIALOG);
+                         (KODI::DEBUG_EVENTS::SEEK | KODI::DEBUG_EVENTS::REFRESH);
   if (now - m_lastSample > MAX_SAMPLE_GAP)
   {
     // The first call only starts the first second

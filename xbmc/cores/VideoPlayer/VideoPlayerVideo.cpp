@@ -20,6 +20,7 @@
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/MathUtils.h"
+#include "utils/StringUtils.h"
 #include "utils/log.h"
 #include "windowing/GraphicContext.h"
 #include "windowing/WinSystem.h"
@@ -32,6 +33,12 @@
 #include <mutex>
 #include <numeric>
 #include <sstream>
+
+extern "C"
+{
+#include <libavcodec/avcodec.h>
+#include <libavutil/mem.h>
+}
 
 using namespace std::chrono_literals;
 
@@ -244,13 +251,10 @@ void CVideoPlayerVideo::OpenStream(CDVDStreamInfo& hint, std::unique_ptr<CDVDVid
   m_decodePicture = {};
   m_decodeMax = {};
   m_decodePictures = 0;
-  // The decoder sets its name when it opens, so it says how the HDR is shown
-  std::string hdrInfo =
-      m_pVideoCodec
-          ? KODI::DEBUG_HDR::Describe(hint, m_processInfo.GetVideoDecoderName(),
-                                      m_processInfo.IsVideoHwDecoder(),
-                                      CServiceBroker::GetWinSystem()->GetDisplayHDRCapabilities())
-          : std::string();
+  std::string hdrInfo = m_pVideoCodec
+                            ? KODI::DEBUG_HDR::Describe(
+                                  hint, CServiceBroker::GetWinSystem()->GetDisplayHDRCapabilities())
+                            : std::string();
   {
     std::unique_lock lock(m_decodeInfoSection);
     m_decodeMs = -1.0f;
@@ -261,6 +265,7 @@ void CVideoPlayerVideo::OpenStream(CDVDStreamInfo& hint, std::unique_ptr<CDVDVid
   m_stalled = m_messageQueue.GetPacketCount(CDVDMsg::DEMUXER_PACKET) == 0;
   m_rewindStalled = false;
   m_packets.clear();
+  m_repeatedPackets = 0;
   m_syncState = IDVDStreamPlayer::SYNC_STARTING;
   ResetSeekDrop();
   m_renderManager.ShowVideo(false);
@@ -283,6 +288,9 @@ void CVideoPlayerVideo::OpenFrameTypeParser(const CDVDStreamInfo& hint)
   m_frameTypeContext.reset();
 
   const auto& settings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
+  // What was collected before doesn't join what follows
+  if (settings->m_videoDebugGraph && !m_collectFrameSizes)
+    m_processInfo.ResetVideoFrameSizes(false);
   m_collectFrameSizes = settings->m_videoDebugGraph;
   m_collectFrameTypes = m_collectFrameSizes && settings->m_videoDebugGraphFrameTypes;
   if (!m_collectFrameTypes)
@@ -584,6 +592,8 @@ void CVideoPlayerVideo::Process()
         m_picture.videoBuffer = nullptr;
       }
       m_packets.clear();
+      m_repeatedPackets = 0;
+      m_processInfo.ResetVideoFrameSizes(true);
       pts = 0;
       m_rewindStalled = false;
       ResetSeekDrop();
@@ -775,7 +785,11 @@ void CVideoPlayerVideo::Process()
             (settings->m_videoDebugGraph && settings->m_videoDebugGraphFrameTypes) !=
                 m_collectFrameTypes)
           OpenFrameTypeParser(m_hints);
-        if (m_collectFrameSizes)
+        if (m_repeatedPackets > 0)
+        {
+          --m_repeatedPackets;
+        }
+        else if (m_collectFrameSizes)
         {
           const double time = pPacket->dts != DVD_NOPTS_VALUE ? pPacket->dts : pPacket->pts;
           m_processInfo.AddVideoFrameSize(
@@ -828,6 +842,7 @@ bool CVideoPlayerVideo::ProcessDecoderOutput(double &frametime, double &pts)
   if (decoderState == CDVDVideoCodec::VC_FLUSHED)
   {
     CLog::Log(LOGDEBUG, "CVideoPlayerVideo - video decoder was flushed");
+    m_repeatedPackets += m_packets.size();
     while (!m_packets.empty())
     {
       auto msg = std::static_pointer_cast<CDVDMsgDemuxerPacket>(m_packets.front().message);
@@ -845,6 +860,7 @@ bool CVideoPlayerVideo::ProcessDecoderOutput(double &frametime, double &pts)
 
   if (decoderState == CDVDVideoCodec::VC_REOPEN)
   {
+    m_repeatedPackets += m_packets.size();
     while (!m_packets.empty())
     {
       auto msg = std::static_pointer_cast<CDVDMsgDemuxerPacket>(m_packets.front().message);

@@ -1480,9 +1480,11 @@ void CVideoPlayer::Prepare()
   m_debugSeekStart.reset();
   m_debugSeekTime = -1;
   m_debugSeeks = 0;
+  m_debugSeeking = false;
+  m_debugTrickSeeks = 0;
   {
     std::unique_lock lock(m_StateSection);
-    m_debugMediaPath = m_item.GetDynPath();
+    m_debugMediaPath.clear();
   }
 
   CFFmpegLog::SetLogLevel(1);
@@ -2495,6 +2497,7 @@ void CVideoPlayer::HandlePlaySpeed()
                                            std::chrono::steady_clock::now() - *m_debugSeekStart)
                                            .count());
     ++m_debugSeeks;
+    m_debugSeeking = false;
     m_debugSeekStart.reset();
   }
 
@@ -3393,7 +3396,10 @@ void CVideoPlayer::HandleMessages()
         m_processInfo->SeekFinished(0);
         SetCaching(CACHESTATE_FLUSH);
         m_debugSeekStart = std::chrono::steady_clock::now();
+        m_debugSeeking = true;
       }
+      else
+        ++m_debugTrickSeeks;
 
       double start = DVD_NOPTS_VALUE;
 
@@ -3503,6 +3509,7 @@ void CVideoPlayer::HandleMessages()
       m_processInfo->SeekFinished(0);
       SetCaching(CACHESTATE_FLUSH);
       m_debugSeekStart = std::chrono::steady_clock::now();
+      m_debugSeeking = true;
 
       CDVDMsgPlayerSeekChapter& msg(*std::static_pointer_cast<CDVDMsgPlayerSeekChapter>(pMsg));
       double start = DVD_NOPTS_VALUE;
@@ -4978,6 +4985,10 @@ bool CVideoPlayer::OpenVideoStream(CDVDStreamInfo& hint, bool reset)
     player->SendMessage(std::make_shared<CDVDMsg>(CDVDMsg::GENERAL_RESET), 0);
 
   m_HasVideo = true;
+  {
+    std::unique_lock lock(m_StateSection);
+    m_debugMediaPath = m_item.GetDynPath();
+  }
 
   static_cast<IDVDStreamPlayerVideo*>(player)->SendMessage(
       std::make_shared<CDVDMsg>(CDVDMsg::PLAYER_REQUEST_STATE), 1);
@@ -6410,12 +6421,8 @@ void CVideoPlayer::UpdatePlayState(double timeout)
         state.timeMax +
         (m_Edl.HasCuts() ? static_cast<double>(m_Edl.GetTotalCutTime().count()) : 0.0);
     state.cache_file_rate = length > 0 && fileTimeMax > 0 ? length * 1000.0 / fileTimeMax : 0.0;
-    // The cache reads in chunks of up to a few MB, so it is never filled to the last byte. Its size
-    // is unknown for a cache on disk when that of the file is.
-    state.cache_full =
-        (status.maxforward > 0 && status.forward * 10 >= status.maxforward * 9) ||
-        (length > 0 &&
-         m_pInputStream->Seek(0, SEEK_CUR) + static_cast<int64_t>(status.forward) >= length);
+    state.cache_source_idle = status.sourceIdle;
+    state.cache_source_end = status.sourceEnd;
     if(state.timeMax)
       state.cache_bytes += m_pInputStream->GetLength() * (int64_t)(queueTime / state.timeMax);
   }
@@ -6426,7 +6433,8 @@ void CVideoPlayer::UpdatePlayState(double timeout)
     state.cache_source_bytes = 0;
     state.cache_source_time = 0;
     state.cache_file_rate = 0.0;
-    state.cache_full = false;
+    state.cache_source_idle = false;
+    state.cache_source_end = false;
   }
 
   state.timestamp = m_clock.GetAbsoluteClock();
@@ -6646,12 +6654,18 @@ void CVideoPlayer::VideoParamsChange()
 void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
 {
   info.audio = m_VideoPlayerAudio->GetPlayerInfo();
-  info.audioSync = m_VideoPlayerAudio->GetSyncInfo();
-  info.audioOutput = m_VideoPlayerAudio->GetOutputInfo();
+  // Without audio, these are still those of the item before
+  if (m_HasAudio)
+  {
+    info.audioSync = m_VideoPlayerAudio->GetSyncInfo();
+    info.audioOutput = m_VideoPlayerAudio->GetOutputInfo();
+  }
   info.video = m_VideoPlayerVideo->GetPlayerInfo();
   GetGeneralInfo(info.player);
   info.seeks = m_debugSeeks;
   info.seekMs = m_debugSeekTime;
+  info.seeking = m_debugSeeking;
+  info.trickSeeks = m_debugTrickSeeks;
   {
     std::unique_lock lock(m_StateSection);
     info.cacheBytes = m_State.cache_bytes;
@@ -6661,7 +6675,8 @@ void CVideoPlayer::GetDebugInfo(DEBUG_INFO_PLAYER& info)
     info.sourceBytes = m_State.cache_source_bytes;
     info.sourceReadTime = std::chrono::nanoseconds(m_State.cache_source_time);
     info.fileRate = m_State.cache_file_rate;
-    info.cacheFull = m_State.cache_full;
+    info.sourceIdle = m_State.cache_source_idle;
+    info.sourceEnd = m_State.cache_source_end;
   }
 
   if (!m_HasVideo)

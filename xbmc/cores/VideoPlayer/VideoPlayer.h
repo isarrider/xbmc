@@ -68,7 +68,8 @@ struct SPlayerState
     cache_source_bytes = 0;
     cache_source_time = 0;
     cache_file_rate = 0.0;
-    cache_full = false;
+    cache_source_idle = false;
+    cache_source_end = false;
     waitingForAudio = false;
     waitingForAudioRemaining = 0.0;
     lastSeek = 0;
@@ -117,7 +118,8 @@ struct SPlayerState
   uint64_t cache_source_bytes; // read from the file's source, 0 without a file cache
   uint64_t cache_source_time; // nanoseconds spent in those reads
   double cache_file_rate; // the file's average in bytes per second, 0 if not known
-  bool cache_full; // or read to the end of the file
+  bool cache_source_idle; // nothing is read on purpose, see XFILE::SCacheStatus
+  bool cache_source_end; // the file was read to its end
 
   bool waitingForAudio; // held for an audio format change to settle downstream
   double waitingForAudioRemaining; // fraction of that hold still to run
@@ -694,12 +696,15 @@ protected:
 
   ECacheState  m_caching;
   XbmcThreads::EndTime<> m_cachingTimer;
-  std::string m_debugMediaPath; //!< m_item's, for the render thread, guarded by m_StateSection
+  //! m_item's once its video stream is open, for the render thread, guarded by m_StateSection
+  std::string m_debugMediaPath;
   // For the debug overlay: when the running seek began, and how long the last one took in ms until
   // playback went on, negative before the first
   std::optional<std::chrono::steady_clock::time_point> m_debugSeekStart;
   std::atomic<int> m_debugSeekTime{-1};
   std::atomic<int> m_debugSeeks{0};
+  std::atomic<bool> m_debugSeeking{false};
+  std::atomic<int> m_debugTrickSeeks{0};
 
   //! SuspendReason bits. Changed under m_suspendSection, from the player and windowing threads.
   std::atomic<unsigned> m_suspendReasons{0};

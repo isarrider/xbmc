@@ -12,6 +12,7 @@
 #include "URL.h"
 #include "filesystem/File.h"
 #include "jobs/JobManager.h"
+#include "messaging/helpers/AppThreadHelper.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "utils/StringUtils.h"
@@ -39,9 +40,10 @@ constexpr std::string_view COLUMNS =
     "new_pic,pts,late_ms,skipped,late_frames,queued,missed_vblanks,clock_pct";
 
 // Protocols Kodi can create files on, so the file can go next to the video. Others, e.g. http,
-// plugins, PVR or archives, would fail or, like http, try to upload it.
-constexpr std::array<std::string_view, 9> WRITABLE_PROTOCOLS = {"",    "file", "smb", "nfs", "sftp",
-                                                                "ftp", "ftps", "dav", "davs"};
+// plugins, PVR or archives, would fail or, like http, try to upload it. FTP and WebDAV don't tell
+// when the file is opened that an upload is refused, so everything would be lost.
+constexpr std::array<std::string_view, 6> WRITABLE_PROTOCOLS = {"",    "file", "special",
+                                                                "smb", "nfs",  "sftp"};
 
 double Ms(std::chrono::nanoseconds time)
 {
@@ -116,7 +118,13 @@ void CDebugRecorder::Start(const std::string& mediaPath, const std::vector<std::
     if (!mediaName.empty() &&
         std::ranges::find(WRITABLE_PROTOCOLS, StringUtils::ToLower(protocol)) !=
             WRITABLE_PROTOCOLS.end())
-      m_current.target = URIUtils::AddFileToFolder(URIUtils::GetDirectory(mediaPath), name);
+    {
+      // Not GetDirectory(), which takes what follows a | in the name for options
+      std::string folder;
+      std::string file;
+      URIUtils::Split(mediaPath, folder, file);
+      m_current.target = URIUtils::AddFileToFolder(folder, name);
+    }
     m_current.fallback = "special://temp/" + name;
     m_current.header = header;
     m_current.header.insert(m_current.header.begin(),
@@ -322,9 +330,15 @@ bool CDebugRecorder::CWriter::Open(const Batch& batch)
     m_file = std::move(file);
     m_cutOff = false;
     CLog::Log(LOGINFO, "CDebugRecorder: recording to {}", CURL::GetRedacted(path));
-    // Shown below the Record to file setting. CSettings may be set from any thread.
-    CServiceBroker::GetSettingsComponent()->GetSettings()->SetString("playerdebug.lastrecording",
-                                                                     CURL::GetRedacted(path));
+    // Shown below the Record to file setting. Set on the application's thread, as an open settings
+    // window updates its controls on the thread that sets a setting. The recorder can be gone by
+    // then.
+    KODI::MESSAGING::HELPERS::PostToAppThread(
+        [shown = CURL::GetRedacted(path)]
+        {
+          CServiceBroker::GetSettingsComponent()->GetSettings()->SetString(
+              "playerdebug.lastrecording", shown);
+        });
     return true;
   }
   return false;
@@ -332,6 +346,9 @@ bool CDebugRecorder::CWriter::Open(const Batch& batch)
 
 std::string CDebugRecorder::CWriter::Format(const Batch& batch)
 {
+  // Empty where a thread's CPU time isn't known
+  const auto cpuMs = [](std::chrono::nanoseconds time)
+  { return HAS_THREAD_CPU_TIME ? StringUtils::Format("{:.2f}", Ms(time)) : std::string(); };
   std::string text;
   text.reserve(batch.entries.size() * 160);
   for (const Entry& entry : batch.entries)
@@ -351,8 +368,8 @@ std::string CDebugRecorder::CWriter::Format(const Batch& batch)
     text += StringUtils::Format(
         "{:.1f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},"
         "{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},{:.2f},"
-        "{},{:.2f},{},{},{:.2f},{:.2f},{:.2f},{:.2f},"
-        "{:.2f},{:.2f},{:.2f},{:.2f},"
+        "{},{:.2f},{},{},{:.2f},{:.2f},{:.2f},{},"
+        "{:.2f},{:.2f},{:.2f},{},"
         "{},{:.3f},{:.1f},{},{},{},{},{:.3f}\n",
         Ms(f.begin - batch.start), Ms(f.interval), Ms(f.work), Ms(f.swap), Ms(ownGui),
         Ms(f.renderManager), Ms(f.relock), Ms(f.video), Ms(f.subtitles), Ms(f.overlay),
@@ -360,9 +377,9 @@ std::string CDebugRecorder::CWriter::Format(const Batch& batch)
         Ms(ownText),
         f.layout.count() >= 0 ? StringUtils::Format("{:.2f}", Ms(f.layout)) : std::string(),
         Ms(f.graph), f.graphRects, f.graphBytes / 1024, Ms(f.cpuGraphic), Ms(f.framesGraphic),
-        Ms(f.layer), Ms(f.cpu), Ms(f.process), Ms(f.frameMove), Ms(f.beginRender), Ms(f.betweenCpu),
-        f.newPicture ? 1 : 0, f.pts, f.lateMs, f.skipped, f.lateFrames, f.queued, f.missedVblanks,
-        f.clockSpeed);
+        Ms(f.layer), cpuMs(f.cpu), Ms(f.process), Ms(f.frameMove), Ms(f.beginRender),
+        cpuMs(f.betweenCpu), f.newPicture ? 1 : 0, f.pts, f.lateMs, f.skipped, f.lateFrames,
+        f.queued, f.missedVblanks, f.clockSpeed);
   }
   return text;
 }
