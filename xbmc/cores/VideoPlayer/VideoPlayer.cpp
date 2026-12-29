@@ -1485,8 +1485,8 @@ void CVideoPlayer::Prepare()
   {
     std::unique_lock lock(m_StateSection);
     m_debugMediaPath.clear();
+    ++m_debugPlayback;
   }
-  ++m_debugPlayback;
 
   CFFmpegLog::SetLogLevel(1);
   SetPlaySpeed(DVD_PLAYSPEED_NORMAL);
@@ -3506,7 +3506,6 @@ void CVideoPlayer::HandleMessages()
              m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK) == 0 &&
              m_messenger.GetPacketCount(CDVDMsg::PLAYER_SEEK_CHAPTER) == 0)
     {
-      KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
       m_processInfo->SeekFinished(0);
       SetCaching(CACHESTATE_FLUSH);
       m_debugSeekStart = std::chrono::steady_clock::now();
@@ -3522,6 +3521,8 @@ void CVideoPlayer::HandleMessages()
 
       const auto FinishChapterSeek = [this, &offset, &start, &newChapter, &seekDone, beforeSeek]()
       {
+        // Before the flush, which marks the first packet after it
+        KODI::DEBUG_EVENTS::Raise(KODI::DEBUG_EVENTS::SEEK);
         SeekBuffers(start, true, true);
         if (start != DVD_NOPTS_VALUE)
         {
@@ -6704,10 +6705,10 @@ void CVideoPlayer::GetDebugFrames(DEBUG_INFO_FRAMES& frames)
   m_processInfo->GetVideoFrameSizes(frames);
 }
 
-std::string CVideoPlayer::GetDebugMediaPath()
+std::pair<std::string, unsigned int> CVideoPlayer::GetDebugMedia()
 {
   std::unique_lock lock(m_StateSection);
-  return m_debugMediaPath;
+  return {m_debugMediaPath, m_debugPlayback};
 }
 
 void CVideoPlayer::UpdateClockSync(bool enabled)

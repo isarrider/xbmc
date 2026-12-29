@@ -28,6 +28,7 @@
 #include <deque>
 #include <list>
 #include <memory>
+#include <utility>
 
 #include "PlatformDefs.h"
 
@@ -62,8 +63,7 @@ protected:
   virtual void GetDebugInfo(DEBUG_INFO_PLAYER& info) = 0;
   virtual void GetDebugFrames(DEBUG_INFO_FRAMES& frames) = 0;
   //! The file being played, for the debug recorder
-  virtual std::string GetDebugMediaPath() = 0;
-  virtual unsigned int GetDebugPlayback() = 0;
+  virtual std::pair<std::string, unsigned int> GetDebugMedia() = 0;
   virtual void UpdateClockSync(bool enabled) = 0;
   virtual void UpdateRenderInfo(CRenderInfo &info) = 0;
   virtual void UpdateRenderBuffers(int queued, int discard, int free) = 0;
@@ -266,11 +266,11 @@ protected:
   IRenderMsg *m_playerPort;
   DEBUG_INFO_FRAMES m_debugFrames;
 
-  //! Start, pause or note setting changes in the recording, as the setting says
   //! What the debug info measures over time, which must not join what it is hidden between
   void ResetDebugSamples();
   //! Notice when another video plays while the debug info stays open
   void UpdateDebugMedia();
+  //! Start, pause or note setting changes in the recording, as the setting says
   void UpdateRecording();
   void AddRecordedSecond(const DEBUG_INFO_PLAYER& info);
   //! e.g. "gui=fullscreenvideo dialog=seekbar", the active window and topmost dialogs
