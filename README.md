@@ -31,7 +31,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](http
 
 | Change | In short | Lines added | State |
 |---|---|--:|---|
-| **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Submitted as [#31777](https://github.com/xbmc/xbmc/pull/31777)** |
+| **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Submitted as [#31777](https://github.com/xbmc/xbmc/pull/31777).** Kodi's developers would rather have an add-on |
 | [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,605 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 1,769 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
@@ -43,15 +43,15 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](http
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen | 1,129 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
-| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of two AI reviews | 522 | in #31777 |
+| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of three AI reviews | 573 | in #31777 |
 | **Playback** | | | |
-| [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. HDR10 works, Dolby Vision needs a test |
+| [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. Works, in HDR10 |
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 385 | Stays in this fork |
-| **Total** | 119 lines removed, 111 files changed | **12,185** | |
+| This README and the rest | Also the workflow that archives branches | 396 | Stays in this fork |
+| **Total** | 119 lines removed, 111 files changed | **12,247** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -219,7 +219,17 @@ From `kodi-review`'s review of the same PR, with 60 findings:
 
 From CodeRabbit's look at those fixes: recordings of repeated videos are kept apart, live streams that have to buffer get no seek mark, and settings changed while the overlay was closed are noted in the recording.
 
-Not done yet: reading the usage per core on the overlay's own thread, and the strongest second in videos with a variable frame rate, where it can be too high or too low.
+From a third review and CodeRabbit's next look:
+
+- The usage per core is read on the overlay's own thread, so the render thread no longer opens a file per Kodi thread once a second.
+- A chapter seek that fails leaves no seek mark, and the HDR line says `display reports: nothing` where the platform can't tell.
+- A recording's frames are handed over to the writer instead of copied.
+
+Not done yet:
+
+- The strongest second in videos with a variable frame rate can be too high or too low.
+- While the cache is full, some sources (e.g. HTTP) can deliver what the system has already received, so the network speed can read far too high. The lowest speed and the verdict aren't affected.
+- There are no unit tests.
 
 Left as they are: what happens while the overlay is hidden counts in the summary on purpose, and two points make hardly any difference.
 
@@ -230,10 +240,11 @@ UHD Blu-ray remuxes stayed black with sound on the Fire TV Stick 4K Max. If the 
 | `Dolby Vision compatibility mode` | What happens | Tested with a TCL TV |
 |---|---|---|
 | Off (default) | The Dolby Vision data is removed, the film plays in HDR10 | Picture in HDR10 |
-| On | Profile 7 is converted to 8.1 and played with the Dolby Vision decoder | Not yet. With the normal decoder, in build 164, the TV stayed in HDR10. |
+| On | Profile 7 is converted to 8.1 and played with the Dolby Vision decoder | Picture, also in HDR10 (build 167) |
 
 - The setting is Kodi's own (Settings → Player → Videos, at the Advanced level). It was hidden for TVs that don't report Dolby Vision, and is now always shown on Android.
-- Other files aren't affected. Profile 5 has no HDR10 picture and always uses the Dolby Vision decoder, which the TCL TV shows in Dolby Vision.
+- Other files aren't affected. Profile 5 has no HDR10 picture and always uses the Dolby Vision decoder, also on a TV that doesn't report Dolby Vision.
+- The decoder doesn't decide what the TV gets. The TV reports only HDR10 and HLG to the stick, so Fire OS most likely sends HDR10 in all these cases. Kodi can't change that.
 - Branches: [`android-dovi-profile7-hevc`](https://github.com/isarrider/xbmc/tree/android-dovi-profile7-hevc) (removes the data), [`android-dovi-convert-visible`](https://github.com/isarrider/xbmc/tree/android-dovi-convert-visible) (shows the setting), [`android-dovi-convert-decoder`](https://github.com/isarrider/xbmc/tree/android-dovi-convert-decoder) (uses the Dolby Vision decoder).
 
 #### Threaded VC-1 decoding
