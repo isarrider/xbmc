@@ -39,7 +39,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,654 | in #31777 |
 | [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 991 | in #31777 |
 | [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads | 289 | in #31777 |
-| [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file | 713 | in #31777 |
+| [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file | 728 | in #31777 |
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen, lines shown as graphics are hidden | 1,180 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
@@ -53,7 +53,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
 | This README and the rest | Also the workflow that archives branches | 427 | Stays in this fork |
-| **Total** | 136 lines removed, 115 files changed | **12,886** | |
+| **Total** | 136 lines removed, 115 files changed | **12,901** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -166,7 +166,7 @@ While the Player Debug Info is shown, every rendered frame is written to a CSV f
 - **Header:** device, Kodi version, screen, the video's name, decoder and settings. A setting changed during playback gets its own line.
 - **One row per frame:** the time of each phase, e.g. presenting (`swap_ms`), the GUI (`gui_ms`), the video (`video_ms`), subtitles (`subs_ms`), the overlay (`overlay_ms`) and between frames (`process_ms`, `framemove_ms`, `begin_render_ms`), the CPU time (`ran_ms`), and the player's view, e.g. new, late and skipped pictures.
 - **One `S` row per second:** the cache, the read rate, the open window and dialogs, and the values of the lines, also of hidden ones.
-- **`# summary` lines at the end:** length, late frames, dropped pictures, bitrates, audio corrections, the slowest network speed, the lowest cache level, seeks, and how long the verdict was OK.
+- **`# summary` lines at the end:** length, late frames, dropped pictures, bitrates, audio corrections, the slowest network speed, the lowest cache level, seeks, and how long the verdict was OK. What happens while the overlay is closed is left out.
 - `late_frames` is the number of late frames in a row, not a total.
 
 What the recordings on the Fire TV Stick 4K Max with a 4K GUI have shown so far:
