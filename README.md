@@ -25,13 +25,13 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below, which are not in upstream yet. This fork's `master` contains all of them, and the Android test builds are made from it. The largest is the extended Player Debug Info, which has one branch, [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug); the other changes have a branch each. Once upstream merges a change, its row is removed here, and all upstream PRs are listed in the PR history below.
 
-Last synced with upstream `master` on 27 Dec 2026 (xbmc/xbmc [`0c455a9c65`](https://github.com/xbmc/xbmc/commit/0c455a9c65)).
+Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](https://github.com/xbmc/xbmc/commit/c3623ce482)).
 
-In all, the fork adds 11,547 lines to upstream and removes 116, in 108 files, as of 29 Dec 2026, counting code, comments and empty lines. 9,622 of them are the extended Player Debug Info. The threaded VC-1 decoding is patch files for FFmpeg.
+In all, the fork adds 11,548 lines to upstream and removes 116, in 108 files, as of 29 Dec 2026, counting code, comments and empty lines. 9,622 of them are the extended Player Debug Info. The threaded VC-1 decoding is patch files for FFmpeg.
 
 ### Extended Player Debug Info
 
-Branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) contains only this feature, on top of upstream and in seven commits, to be proposed upstream as one PR: 9,622 lines added. It replaces about 90 small branches the feature grew from, which are kept as [tags](https://github.com/isarrider/xbmc/tags) named `archive/<branch>`. Changes to the feature now go to this branch and are merged into `master` from there.
+Branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) contains only this feature, on top of upstream and in seven commits, proposed upstream as [#31777](https://github.com/xbmc/xbmc/pull/31777): 9,622 lines added. It replaces about 90 small branches the feature grew from, which are kept as [tags](https://github.com/isarrider/xbmc/tags) named `archive/<branch>`. Changes to the feature now go to this branch and are merged into `master` from there.
 
 By default, all lines except Renderer are shown; the graphics and the recording are off. `Lines added` is each part's share; lines that serve several parts are counted once: the settings and texts of all parts with the settings menu, and the thread that draws all graphics with the frame size graph. The shares are from before the branches were merged into one, so their sum differs a little from the branch.
 
@@ -59,7 +59,7 @@ By default, all lines except Renderer are shown; the graphics and the recording 
 | **Dolby Vision profile 7 on TVs that don't report Dolby Vision (Android).** UHD Blu-ray remuxes stayed black with sound on the Fire TV Stick 4K Max: Kodi picks the HEVC decoder for HDR10 there, but that decoder plays any Dolby Vision data it finds in the stream and can fail with profile 7. The data is now removed first, so these files play in HDR10 (branch [`android-dovi-profile7-hevc`](https://github.com/isarrider/xbmc/tree/android-dovi-profile7-hevc)). For TVs that switch to Dolby Vision without reporting it, e.g. from TCL, Kodi's own `Dolby Vision compatibility mode` (Settings → Player → Videos), which converts profile 7 to 8.1 instead, is no longer hidden (branch [`android-dovi-convert-visible`](https://github.com/isarrider/xbmc/tree/android-dovi-convert-visible)). In build 164 on the Fire TV Stick 4K Max with a TCL TV, there was a picture, but the TV stayed in HDR10 with the mode on. With the mode on, Kodi now also uses the Dolby Vision decoder for these files, as it does for profile 5, which that TV shows in Dolby Vision (branch [`android-dovi-convert-decoder`](https://github.com/isarrider/xbmc/tree/android-dovi-convert-decoder)); not tested on a device yet. | 15 | Dolby Vision compatibility mode (off) | fork only |
 | **Android test builds.** A manually started workflow builds signed APKs for `armeabi-v7a` or `arm64-v8a` from any branch (`master` by default), as package `org.xbmc.kodi.isarrider`, so they install next to the official Kodi. A second one, "Tag a build", marks a tested build with a tag such as `playerdebug-2026.12.25`; started without changes, it tags the last commit on `master`. | 286 | – | fork only |
 | **Own icon for the test builds.** The Kodi logo in orange on a dark background, upside down, so the test builds can be told apart from the official Kodi: as the app icon (also the themed and the Android 7 icons), on the banner that Fire TV and Android TV show on the home screen and in the recently used apps, and as the notification icon. Inside the app too: on the start screen, on the splash while Kodi loads (the wall of contributor names stays), in Estuary's home and login screens and its top bar, and in the middle of the "Kodi love" QR code. | 14 | – | fork only |
-| This README section, the workflow that archives branches, and a few lines not assigned to a change | 178 | | fork only |
+| This README section, the workflow that archives branches, and a few lines not assigned to a change | 179 | | fork only |
 
 ### Upstream PR history
 
@@ -69,10 +69,11 @@ By default, all lines except Renderer are shown; the graphics and the recording 
 | [#30309](https://github.com/xbmc/xbmc/pull/30309) | Backport of #30132 to Kodi 22 "Piers" | merged (in 22.0 RC2) |
 | [#30548](https://github.com/xbmc/xbmc/pull/30548) | Thread names on Android, and names longer than 15 characters cut instead of rejected | merged (master, Kodi 23) |
 | [#30549](https://github.com/xbmc/xbmc/pull/30549) | Backport of #30548 to Kodi 22 "Piers" | merged |
-| [#30498](https://github.com/xbmc/xbmc/pull/30498) | Frame size graph with audio line in the Player Debug Info | being replaced by one PR from [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) |
+| [#30498](https://github.com/xbmc/xbmc/pull/30498) | Frame size graph with audio line in the Player Debug Info | closed, replaced by #31777 |
 | [#30547](https://github.com/xbmc/xbmc/pull/30547) | GitHub Actions on Node 24 | merged (master, Kodi 23) |
-| [#30573](https://github.com/xbmc/xbmc/pull/30573) | CPU usage per thread in the Player Debug Info | being replaced by one PR from [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) |
-| [#30596](https://github.com/xbmc/xbmc/pull/30596) | CPU usage per core in the Player Debug Info, graphic in the top right | being replaced by one PR from [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) |
+| [#30573](https://github.com/xbmc/xbmc/pull/30573) | CPU usage per thread in the Player Debug Info | closed, replaced by #31777 |
+| [#30596](https://github.com/xbmc/xbmc/pull/30596) | CPU usage per core in the Player Debug Info, graphic in the top right | closed, replaced by #31777 |
+| [#31777](https://github.com/xbmc/xbmc/pull/31777) | Extended Player Debug Info with graphs, a verdict and recording, from branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | open |
 
 ### Debug probe results
 
