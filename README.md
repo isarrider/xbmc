@@ -25,13 +25,13 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below. The Android test builds are made from this fork's `master`, which contains all of them.
 
-Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](https://github.com/xbmc/xbmc/commit/c3623ce482)).
+Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`bda05033df`](https://github.com/xbmc/xbmc/commit/bda05033df)).
 
 ### What is different from the official version
 
 | Change | In short | Lines added | State |
 |---|---|--:|---|
-| **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Submitted as [#31777](https://github.com/xbmc/xbmc/pull/31777).** Kodi's developers would rather have an add-on |
+| **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Stays in this fork.** [#31777](https://github.com/xbmc/xbmc/pull/31777) was opened for its review comments |
 | [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,605 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 1,769 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
@@ -47,11 +47,13 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`c3623ce482`](http
 | **Playback** | | | |
 | [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. Works, in HDR10 |
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
+| **Other fixes** | | | |
+| [Crash with list settings](#crash-with-list-settings) | A remote app that changes a list setting can't crash Kodi | 60 | Submitted as a PR of its own |
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 396 | Stays in this fork |
-| **Total** | 119 lines removed, 111 files changed | **12,247** | |
+| This README and the rest | Also the workflow that archives branches | 402 | Stays in this fork |
+| **Total** | 128 lines removed, 114 files changed | **12,313** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -255,6 +257,10 @@ Kodi's FFmpeg 9.1 gets frame threading for VC-1 and WMV3, as two patches on top 
 - **`010`** has two follow-ups from [isarrider/FFmpeg](https://github.com/isarrider/FFmpeg), branch `test/vc1-26273-followups-v2` (`e2684209`): rows are reported two behind instead of three, and threads start earlier for sliced pictures. With 8 threads, sliced samples decode 1.8–1.9 instead of 1.7 times as fast as with one. Other content gains little or nothing. It is dropped once the PR includes them.
 - Four earlier follow-ups were dropped: progress per field brought no measurable gain, its concealment fix is only needed with it, the edge emulation fix is now part of 009, and going back to three rows was based on a wrong claim (none of 10,452 reported rows changes later).
 - Branches: [`ffmpeg-vc1-pr26273`](https://github.com/isarrider/xbmc/tree/ffmpeg-vc1-pr26273), [`ffmpeg-vc1-two-follow-ups`](https://github.com/isarrider/xbmc/tree/ffmpeg-vc1-two-follow-ups).
+
+#### Crash with list settings
+
+Settings that hold a list were read without their lock. A remote app that changed one over JSON-RPC while Kodi read it could crash Kodi. Readers now get a copy taken under the lock, and resetting such a setting no longer holds the lock while Kodi reacts to the change. Branch: [`settings-list-thread-safe`](https://github.com/isarrider/xbmc/tree/settings-list-thread-safe).
 
 #### Android test builds
 
