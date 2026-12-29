@@ -32,12 +32,12 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`bda05033df`](http
 | Change | In short | Lines added | State |
 |---|---|--:|---|
 | **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Stays in this fork.** [#31777](https://github.com/xbmc/xbmc/pull/31777) was opened for its review comments |
-| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,605 | in #31777 |
+| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,636 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 1,769 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
 | [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,182 | in #31777 |
 | [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,638 | in #31777 |
-| [CPU usage per core](#cpu-usage-per-core) | A line and a graphic | 640 | in #31777 |
+| [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 967 | in #31777 |
 | [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads | 289 | in #31777 |
 | [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file | 713 | in #31777 |
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen | 1,129 | in #31777 |
@@ -52,8 +52,8 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`bda05033df`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 404 | Stays in this fork |
-| **Total** | 136 lines removed, 115 files changed | **12,347** | |
+| This README and the rest | Also the workflow that archives branches | 410 | Stays in this fork |
+| **Total** | 136 lines removed, 115 files changed | **12,711** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -71,6 +71,7 @@ By default, all lines of the Player Debug Info except Renderer are shown, and th
 | Network speed | below 1.5 times the file's average | below the file's average |
 | Software decoder | needs 70 % of the time per picture | needs 90 % |
 | Late frames in 10 s | – | from 3 |
+| Free memory | below 5 % of the total, at most 0.5 GB | – |
 
 - It also reports pictures dropped by a slow decoder, a refresh rate that doesn't match, pictures shown too long or too short, repeated audio corrections (a steady drift or single jumps) and a hot device.
 - For 5 s after the start, a seek or a refresh rate switch it says `checking` and only judges the source.
@@ -141,9 +142,13 @@ What a device doesn't let Kodi read is left out, see [Debug probe results](#debu
 #### CPU usage per core
 
 - The `Cores:` line has each core's usage and the total. On Android this is Kodi's own usage, elsewhere the whole system's.
-- **The graphic** shows bars, or each core over the last minute.
-- **Bars:** a dashed line marks the average of all cores.
-- **History:** each core has a dashed line at its own average. The total's bar is made of one piece per core in that core's colour.
+- **The graphic** shows bars, or each core over the last minute. It reads the clock and the memory itself, so the `System:` line can be off.
+- **Bars:** a dashed line marks the average of all cores, and a white mark each core's clock.
+- **History:** each core has a dashed line at its own average in its colour. The total's bar is made of one piece per core in that core's colour.
+- **Clock speed:** white, with the current value in GHz at each core. The top is the core's highest clock, or the highest one seen so far where Kodi can't read it. Cores that share a clock show the same one.
+- **Late frames:** the history has a red mark in each second in which Kodi drew a frame too late, so load, clock and memory can be compared with the stutter.
+- **Memory:** in GB, purple is Kodi's, grey is everything else, and the rest is free. The history shows it over the last minute. The free memory turns orange below 10 % of the total (at most 1 GB), and red below 5 % (at most 0.5 GB). It can be switched off.
+- Clock and memory need Linux or Android.
 
 #### CPU usage per thread
 
@@ -324,6 +329,7 @@ What the probe found Kodi is allowed to read, as a base for further debug lines:
 | Layout | Graphics position | top right |
 | CPU & threads | Number of threads (Threads line) | 5 |
 | CPU & threads | CPU graphic: off, bars, history | off |
+| CPU & threads | Memory in the CPU graphic | on |
 | Frames & GPU | Frame time graphic | off |
 | Frames & GPU | A/V sync graphic | off |
 | Frames & GPU | Network graphic | off |
