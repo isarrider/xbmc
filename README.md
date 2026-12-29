@@ -43,7 +43,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`bda05033df`](http
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen | 1,129 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
-| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of three AI reviews | 573 | in #31777 |
+| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of three AI reviews | 581 | in #31777 |
 | **Playback** | | | |
 | [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. Works, in HDR10 |
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
@@ -52,8 +52,8 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`bda05033df`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 402 | Stays in this fork |
-| **Total** | 128 lines removed, 114 files changed | **12,313** | |
+| This README and the rest | Also the workflow that archives branches | 404 | Stays in this fork |
+| **Total** | 128 lines removed, 114 files changed | **12,323** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -226,6 +226,8 @@ From a third review and CodeRabbit's next look:
 - The usage per core is read on the overlay's own thread, so the render thread no longer opens a file per Kodi thread once a second.
 - A chapter seek that fails leaves no seek mark, and the HDR line says `display reports: nothing` where the platform can't tell.
 - A recording's frames are handed over to the writer instead of copied.
+- The Cores line can't show a wrong 0% when the overlay's thread was busy.
+- On Linux, CPU cores that come online later no longer make Kodi write past its list of cores. This is an older bug in Kodi.
 
 Not done yet:
 
