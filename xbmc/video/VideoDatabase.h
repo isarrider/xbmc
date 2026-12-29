@@ -463,6 +463,13 @@ public:
   std::vector<KODI::VIDEO::DiscPlaylist> GetPlaylistsByPath(const std::string& path);
 
   /*!
+   * \brief Whether anything in the library plays from what deleting a path would delete
+   * \param[in] path A file, a disc image, a folder or a stack
+   * \return true also if the library can't be read
+   */
+  bool IsPathInUse(const std::string& path);
+
+  /*!
    * \brief Announce that a library item has changed, so that widgets and other listeners reload it
    * \param[in] content The item's media type
    */
@@ -1303,7 +1310,8 @@ public:
 
   std::string GetVideoVersionById(int id);
   int GetVideoVersionByTitle(const std::string& title, VideoAssetType itemType) const;
-  void GetVideoVersions(VideoDbContentType itemType,
+  //! \return false if any of them couldn't be read. One whose file is gone is only left out.
+  bool GetVideoVersions(VideoDbContentType itemType,
                         int dbId,
                         CFileItemList& items,
                         VideoAssetType videoAssetType);
@@ -1452,6 +1460,15 @@ public:
   bool UpdateAssetsOwner(KODI::MEDIA::TYPE mediaType, int dbIdSource, int dbIdTarget);
 
   int GetMovieId(const std::string& strFilenameAndPath);
+
+  /*!
+   \brief The versions of the library's movies that are a stack of the same discs.
+   A part that is the disc itself matches any of its playlists, but one of those matches no
+   other. A version that a removed movie has left isn't included.
+   \param stackPath a stack:// path of which at least one part is a disc
+   \return the movie and the path of each, those that are a movie's own file first
+   */
+  std::vector<std::pair<int, std::string>> GetMoviesOfDiscStack(const std::string& stackPath);
 
   /*!
    \brief The movie whose files lie in a folder or below it, other than below excludedFolder.
@@ -1717,12 +1734,12 @@ private:
                       VideoAssetType assetType);
 
   //! \brief Fill details for a version or extra of owner, as its asset list shows it
-  bool GetVideoAssetInfo(int idFile,
-                         int idType,
-                         const std::string& name,
-                         VideoAssetType type,
-                         const CVideoInfoTag& owner,
-                         CVideoInfoTag& details);
+  GetResult GetVideoAssetInfo(int idFile,
+                              int idType,
+                              const std::string& name,
+                              VideoAssetType type,
+                              const CVideoInfoTag& owner,
+                              CVideoInfoTag& details);
 
   //! \brief Announce a library item's change, clearing the cached listings first, unless updates
   //! are not announced
