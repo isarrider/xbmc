@@ -372,9 +372,8 @@ bool CDebugFrameGraph::Render(const CRect& view, bool update)
 
   const unsigned int maxWidth =
       std::max(CServiceBroker::GetRenderSystem()->GetMaxTextureSize(), 1u);
-  const unsigned int width =
-      std::min({static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX,
-                maxWidth});
+  const unsigned int width = std::min(
+      {static_cast<unsigned int>(std::max(view.Width(), 1.0f)), DEBUG_INFO_FRAMES_MAX, maxWidth});
   // Edges are rounded, so the text's rows moving by a few pixels between lines with and without
   // descenders don't create the graph anew
   constexpr float ROUND = 16.0f;
