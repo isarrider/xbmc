@@ -35,7 +35,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback | 1,696 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 1,769 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
-| [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,189 | in #31777 |
+| [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,235 | in #31777 |
 | [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,654 | in #31777 |
 | [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 991 | in #31777 |
 | [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads | 289 | in #31777 |
@@ -52,8 +52,8 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 427 | Stays in this fork |
-| **Total** | 136 lines removed, 115 files changed | **12,901** | |
+| This README and the rest | Also the workflow that archives branches | 428 | Stays in this fork |
+| **Total** | 136 lines removed, 115 files changed | **12,948** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -88,6 +88,7 @@ By default, all lines of the Player Debug Info except Renderer are shown, and th
 - The blue area is how full the cache is. Playback stops when it is used up.
 - The curve is the speed of the source: green from twice the file's average bitrate, orange below that, red below the average (the dashed line). It falls before the area does.
 - The heading, e.g. `19 of 85 Mb/s`, is the file's average and the speed the source can deliver. It isn't the current traffic, because Kodi only reads in short bursts while the cache is full.
+- HTTP, WebDAV and FTP servers keep sending while Kodi pauses, so their speed is only measured once Kodi waits for data again. Until then the last value stays, and after a minute the average since the file was opened.
 - The bar shows how many times faster the source is than the file needs, e.g. `x3.4`. It is full at 4 times and has the colours of the curve.
 - The dot with a number marks the slowest second of the last minute, in Mb/s.
 - It is only shown for files read through the cache.
