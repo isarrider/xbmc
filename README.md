@@ -43,7 +43,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen, lines shown as graphics are hidden | 1,180 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
-| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of three AI reviews | 605 | in #31777 |
+| [Fixes from a review](#fixes-from-a-review) | Memory, playlists and timing, and the findings of three AI reviews | 616 | in #31777 |
 | **Playback** | | | |
 | [Dolby Vision profile 7](#dolby-vision-profile-7) | No more black screen with UHD Blu-ray remuxes on the Fire TV Stick 4K Max | 15 | Fork only. Works, in HDR10 |
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
@@ -53,7 +53,7 @@ Last synced with upstream `master` on 29 Dec 2026 (xbmc/xbmc [`f92f2e6bb2`](http
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
 | This README and the rest | Also the workflow that archives branches | 428 | Stays in this fork |
-| **Total** | 136 lines removed, 115 files changed | **12,948** | |
+| **Total** | 136 lines removed, 115 files changed | **12,959** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread with the frame size graph.
 
@@ -191,7 +191,7 @@ Settings → Services → Player debug, at the Expert level. It has the lines, p
 | Line | Hidden while this is on screen |
 |---|---|
 | `Cores:` | the CPU graphic |
-| `System:` | the CPU graphic with the memory |
+| `System:` | the CPU graphic with the memory. With bars only while the device is not warm, as they have no temperature |
 | `Frames:` | the frame time graphic |
 | `Network:` | the network graphic |
 
