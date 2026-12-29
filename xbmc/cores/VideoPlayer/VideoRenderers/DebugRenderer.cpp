@@ -490,10 +490,9 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
       std::ranges::reverse(group);
       // At the bottom, these are the lowest: Verdict, Audio, Audio output, HDR
       static constexpr std::array<unsigned int, 4> LOWEST = {VERDICT_LINE, 0, 18, 15};
-      std::ranges::stable_sort(group, {},
-                               [](const Line* line) {
-                                 return std::ranges::find(LOWEST, line->option) - LOWEST.begin();
-                               });
+      std::ranges::stable_sort(
+          group, {}, [](const Line* line)
+          { return std::ranges::find(LOWEST, line->option) - LOWEST.begin(); });
     }
     for (Line* line : group)
     {
@@ -543,11 +542,12 @@ void CDebugRenderer::SetLines(std::vector<std::string> lines)
 
 void CDebugRenderer::FillRecord(KODI::DEBUG_FRAME_TIME::FrameRecord& record) const
 {
-  record.graph = m_graphTime;
-  record.graphRects = m_graphRects;
-  record.graphBytes = m_graphBytes;
-  record.cpuGraphic = m_cpuTime;
-  record.framesGraphic = m_framesTime;
+  // 3D videos are rendered once per eye
+  record.graph += m_graphTime;
+  record.graphRects += m_graphRects;
+  record.graphBytes += m_graphBytes;
+  record.cpuGraphic += m_cpuTime;
+  record.framesGraphic += m_framesTime;
   if (m_lastLayout)
     record.layout = *m_lastLayout;
 }

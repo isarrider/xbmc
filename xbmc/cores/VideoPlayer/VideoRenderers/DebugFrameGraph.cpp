@@ -158,17 +158,18 @@ void CDebugFrameGraph::SetFrames(const DEBUG_INFO_FRAMES& frames)
 {
   const auto settings = CServiceBroker::GetSettingsComponent()->GetAdvancedSettings();
   m_heightPercent = settings->m_videoDebugGraphHeight;
-  if (settings->m_videoDebugGraphLogScale != m_pendingLogScale ||
-      settings->m_videoDebugGraphSweep != m_pendingSweep ||
-      settings->m_videoDebugGraphAudio != m_pendingAudioMode)
+  const bool changed = settings->m_videoDebugGraphLogScale != m_pendingLogScale ||
+                       settings->m_videoDebugGraphSweep != m_pendingSweep ||
+                       settings->m_videoDebugGraphAudio != m_pendingAudioMode;
+  if (changed)
   {
     m_pendingLogScale = settings->m_videoDebugGraphLogScale;
     m_pendingSweep = settings->m_videoDebugGraphSweep;
     m_pendingAudioMode = settings->m_videoDebugGraphAudio;
-    m_hasPending = true;
   }
 
-  if (frames.serial == m_setSerial)
+  // A changed setting needs the packets again, as the last ones were moved to the drawing
+  if (frames.serial == m_setSerial && !changed)
     return;
   m_setSerial = frames.serial;
   m_pendingFrames = frames;
@@ -571,8 +572,14 @@ void CDebugFrameGraph::UploadQueued()
     if (!partial)
     {
       // The whole tile instead, and nothing more of it from the queue
-      texture.Update(texture.GetWidth(), m_height, m_width * 4, XB_FMT_A8R8G8B8,
-                     pixels + static_cast<size_t>(tileFirst) * 4, true);
+      // Packed, as Update() copies whole rows of the texture, which can be padded
+      const size_t tileWidth = texture.GetWidth();
+      std::vector<uint32_t> tilePixels(tileWidth * m_height);
+      for (size_t y = 0; y < m_height; ++y)
+        std::copy_n(m_pixels.begin() + static_cast<std::ptrdiff_t>(y * m_width + tileFirst),
+                    tileWidth, tilePixels.begin() + static_cast<std::ptrdiff_t>(y * tileWidth));
+      texture.Update(texture.GetWidth(), m_height, texture.GetWidth() * 4, XB_FMT_A8R8G8B8,
+                     reinterpret_cast<const unsigned char*>(tilePixels.data()), true);
       m_uploadedBytes += TextureBytes(texture);
       ++m_uploadedRects;
       RemoveInterval(m_uploadQueue, tileFirst, tileLast);
@@ -624,6 +631,7 @@ void CDebugFrameGraph::Reset()
   m_width = 0;
   m_height = 0;
   m_drawnCount = 0;
+  m_drawnAudioRates.clear();
   m_drawnStrongestEnd.reset();
   m_audioMaxValid = false;
   m_strongestValid = false;
@@ -703,8 +711,28 @@ void CDebugFrameGraph::DrawChanged()
 {
   const int w = static_cast<int>(m_width);
   const uint64_t count = m_frames.count;
-  if (!m_redrawAll && count == m_drawnCount)
+  // The first packet to draw again, counted like count: with the previous newest ones, or from
+  // where the audio wasn't decoded yet the last time or has got more packets since
+  const uint64_t oldest = count - m_frames.frames.size();
+  uint64_t firstChanged = m_drawnCount;
+  if (m_audioMode != 0)
+  {
+    const uint64_t drawnOldest = m_drawnCount - m_drawnAudioRates.size();
+    for (uint64_t i = std::max(oldest, drawnOldest);
+         i < m_drawnCount && i - oldest < m_frames.audioRates.size(); ++i)
+    {
+      const float rate = m_frames.audioRates[static_cast<size_t>(i - oldest)];
+      // Old audio is forgotten before the frames are, but stays drawn
+      if (!std::isnan(rate) && rate != m_drawnAudioRates[static_cast<size_t>(i - drawnOldest)])
+      {
+        firstChanged = i;
+        break;
+      }
+    }
+  }
+  if (!m_redrawAll && count == m_drawnCount && firstChanged == m_drawnCount)
     return;
+  firstChanged = std::min(firstChanged, count);
 
   const double linearMax = m_logScale ? 0.0 : LinearMax();
   const double audioMax = AudioScaleMax();
@@ -727,17 +755,17 @@ void CDebugFrameGraph::DrawChanged()
 
   // A scale change moves everything, and so does more than a screen width of new packets
   if (m_redrawAll || linearMax != m_drawnLinearMax || audioMax != m_drawnAudioMax ||
-      count - m_drawnCount + SWEEP_GAP + LabelColumns(m_width) + 5 >= m_width)
+      count - firstChanged + SWEEP_GAP + LabelColumns(m_width) + 5 >= m_width)
   {
     Draw(0, w - 1, linearMax, audioMax, strongest);
   }
   else
   {
-    // The new packets, the previous newest one and the dots reaching into them, and in
+    // The new and changed packets, the one before and the dots reaching into them, and in
     // sweep mode the cursor and the gap ahead of it
-    const int first = static_cast<int>((m_drawnCount + m_width - 3) % m_width);
+    const int first = static_cast<int>((firstChanged + m_width - 3) % m_width);
     // In scroll mode also the grid labels, which move with the oldest column
-    const int length = static_cast<int>(count - m_drawnCount) + 5 +
+    const int length = static_cast<int>(count - firstChanged) + 5 +
                        (m_sweep ? static_cast<int>(SWEEP_GAP) : LabelColumns(m_width));
     drawColumns(first, length);
 
@@ -759,6 +787,7 @@ void CDebugFrameGraph::DrawChanged()
 
   m_redrawAll = false;
   m_drawnCount = count;
+  m_drawnAudioRates = m_frames.audioRates;
   m_drawnLinearMax = linearMax;
   m_drawnAudioMax = audioMax;
   m_drawnStrongestEnd.reset();

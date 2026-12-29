@@ -765,7 +765,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
     const auto subtitlesStart = std::chrono::steady_clock::now();
     m_overlays.Render(m_presentsource);
     if (auto* record = KODI::DEBUG_FRAME_TIME::Recording())
-      record->subtitles = std::chrono::steady_clock::now() - subtitlesStart;
+      record->subtitles += std::chrono::steady_clock::now() - subtitlesStart;
 
     if (m_renderDebug)
     {
@@ -781,7 +781,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
         FrameRecord* record = KODI::DEBUG_FRAME_TIME::Recording();
         auto partStart = std::chrono::steady_clock::now();
         // Adds the time since the last part's end to \p part when recording
-        const auto timePart = [&](std::chrono::nanoseconds FrameRecord::*part)
+        const auto timePart = [&](std::chrono::nanoseconds FrameRecord::* part)
         {
           const auto now = std::chrono::steady_clock::now();
           if (record)
@@ -869,7 +869,7 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
                                      KODI::DEBUG_FRAME_TIME::ThreadCpuTime() - debugCpuStart);
       if (auto* record = KODI::DEBUG_FRAME_TIME::Recording())
       {
-        record->overlay = debugTime;
+        record->overlay += debugTime;
         m_debugRenderer.FillRecord(*record);
       }
 
@@ -885,7 +885,8 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
 
     if (auto* record = KODI::DEBUG_FRAME_TIME::Recording(); record && gui)
     {
-      record->newPicture = std::exchange(m_recordNewPicture, false);
+      // 3D videos are rendered once per eye, of which the first one takes the flag
+      record->newPicture |= std::exchange(m_recordNewPicture, false);
       record->pts = m.pts / DVD_TIME_BASE;
       record->lateMs = m_recordLateMs;
       record->skipped = m_QueueSkip;
@@ -1036,7 +1037,11 @@ void CRenderManager::ToggleDebug()
 {
   bool isEnabled = !m_renderDebug;
   if (isEnabled)
+  {
     m_debugRenderer.Initialize();
+    // It may have been last shown with another file
+    m_debugNetwork.Reset();
+  }
   else
   {
     m_debugRecorder.Pause();
@@ -1055,7 +1060,11 @@ void CRenderManager::ToggleDebugVideo()
 {
   bool isEnabled = !m_renderDebug;
   if (isEnabled)
+  {
     m_debugRenderer.Initialize();
+    // It may have been last shown with another file
+    m_debugNetwork.Reset();
+  }
   else
   {
     m_debugRecorder.Pause();
@@ -1089,11 +1098,12 @@ void CRenderManager::UpdateRecording()
       "frames={} "
       "textsize={}% "
       "textpos={} graphicssize={}% graphicspos={}",
-      advancedSettings->m_videoDebugLines, advancedSettings->m_videoDebugGraph,
+      advancedSettings->m_videoDebugLines, advancedSettings->m_videoDebugGraph.load(),
       advancedSettings->m_videoDebugGraphLogScale ? "log" : "lin",
       advancedSettings->m_videoDebugGraphSweep ? "sweep" : "scroll",
-      advancedSettings->m_videoDebugGraphHeight, advancedSettings->m_videoDebugGraphFrameTypes,
-      advancedSettings->m_videoDebugGraphAudio, advancedSettings->m_videoDebugThreadsGraph,
+      advancedSettings->m_videoDebugGraphHeight,
+      advancedSettings->m_videoDebugGraphFrameTypes.load(),
+      advancedSettings->m_videoDebugGraphAudio.load(), advancedSettings->m_videoDebugThreadsGraph,
       advancedSettings->m_videoDebugSystemGraph, advancedSettings->m_videoDebugSyncGraph,
       advancedSettings->m_videoDebugNetworkGraph, advancedSettings->m_videoDebugThreads,
       advancedSettings->m_videoDebugThreadsCores, advancedSettings->m_videoDebugSystem,
@@ -1518,6 +1528,7 @@ void CRenderManager::PrepareNextRender()
     m_presentsource = m_queued.front();
     m_queued.pop_front();
     m_presentpts = m_Queue[m_presentsource].pts - m_displayLatency - frametime / 2;
+    m_recordLateMs = (renderPts - m_Queue[m_presentsource].pts) / 1000.0;
     m_presentevent.notifyAll();
   }
 }
