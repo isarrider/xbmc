@@ -39,7 +39,7 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`abd2626658`](http
 | [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,522 | in #31777 |
 | [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 882 | in #31777 |
 | [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads, as a line and a graphic | 515 | in #31777 |
-| [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file | 728 | in #31777 |
+| [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file, and a self-check of the overlay | 1,058 | in #31777 |
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen, lines shown as graphics are hidden | 1,460 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
 | [Two-finger gestures](#two-finger-gestures) | Opens the overlays on phones | 2 | in #31777 |
@@ -52,8 +52,8 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`abd2626658`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflows that archive branches and read pull requests | 513 | Stays in this fork |
-| **Total** | 136 lines removed, 124 files changed | **14,363** | |
+| This README and the rest | Also the workflows that archive branches and read pull requests | 528 | Stays in this fork |
+| **Total** | 134 lines removed, 126 files changed | **14,708** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -180,8 +180,23 @@ While the Player Debug Info is shown, every rendered frame is written to a CSV f
 - **Header:** device, Kodi version, screen, the video's name, decoder and settings. A setting changed during playback gets its own line.
 - **One row per frame:** the time of each phase, e.g. presenting (`swap_ms`), the GUI (`gui_ms`), the video (`video_ms`), subtitles (`subs_ms`), the overlay (`overlay_ms`) and between frames (`process_ms`, `framemove_ms`, `begin_render_ms`), the CPU time (`ran_ms`), and the player's view, e.g. new, late and skipped pictures.
 - **One `S` row per second:** the cache, the read rate, the open window and dialogs, and the values of the lines, also of hidden ones.
-- **`# summary` lines at the end:** length, late frames, dropped pictures, bitrates, audio corrections, the slowest network speed, the lowest cache level, seeks, and how long the verdict was OK. What happens while the overlay is closed is left out.
+- **`# summary` lines at the end:** length, late frames, dropped pictures, bitrates, audio corrections, the slowest network speed, the lowest cache level, seeks, and how long the verdict was OK. What happens while the overlay is closed is left out. The same lines go to `kodi.log`.
 - `late_frames` is the number of late frames in a row, not a total.
+
+**The self-check** runs once a second of a recording, from 6 s after the overlay opened. It compares what is really on the screen with the settings, so a test needs only the log. Its lines are in `kodi.log` and in the CSV file, and start with `self-check:`.
+
+| It checks | It writes, e.g. |
+|---|---|
+| Which graphics are shown, how large, and how much time they cover | `graphics: cores 692x200 frames 692x188, no data or room for: network (960 px free), 480 s shown of 480 s chosen, 1 px/s` |
+| A line that should be hidden by its graphic, or is missing | `FAILED: line cores is shown, but should be hidden` |
+| Alarm mode without a problem shows nothing, and with one shows its lines | `FAILED: text in alarm mode without a problem` |
+| A graphic leaves the screen or lies on the text | `FAILED: graphic cores and the text overlap` |
+| A graphic wasn't drawn again for 5 s, e.g. after a pause | `FAILED: graphic sync stands still` |
+| A thread has two curves | `FAILED: thread ActiveAE is listed twice` |
+
+- A failure is written when it lasts for two checks, and only once. The summary says for how long: `summary: self-check of 412s, 1 failed, line cores is missing for 5s`.
+- A graphic without data is no failure, e.g. the network graphic for a source that isn't read through the file cache.
+- It can't tell whether the text is easy to read, and doesn't check the frame size graph.
 
 What the recordings on the Fire TV Stick 4K Max with a 4K GUI have shown so far:
 
