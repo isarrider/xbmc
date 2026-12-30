@@ -52,8 +52,8 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`47cbccaea6`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflows that archive branches and read pull requests | 537 | Stays in this fork |
-| **Total** | 134 lines removed, 126 files changed | **14,717** | |
+| This README and the rest | Also the workflows that archive branches and read pull requests | 542 | Stays in this fork |
+| **Total** | 134 lines removed, 126 files changed | **14,722** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -288,6 +288,7 @@ From a third review and CodeRabbit's next look:
 - The Cores line can't show a wrong 0% when the overlay's thread was busy.
 - On Linux, CPU cores that come online later no longer make Kodi write past its list of cores, and they show their right number and usage. This is an older bug in Kodi, submitted as [#31790](https://github.com/xbmc/xbmc/pull/31790).
 - On Android, an add-on that reads the CPU usage while the system info window shows it can't make Kodi crash any more. This is also an older bug in Kodi, submitted as [#31814](https://github.com/xbmc/xbmc/pull/31814).
+- On Linux, Kodi doesn't crash any more when it shows the CPU usage and `/proc/stat` can't be opened, e.g. with too many files open. It keeps the last usage. This is also an older bug in Kodi, fixed in the branch [`linux-cpu-usage-no-proc-stat`](https://github.com/isarrider/xbmc/tree/linux-cpu-usage-no-proc-stat).
 
 Not done yet:
 
