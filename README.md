@@ -52,8 +52,8 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`abd2626658`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflows that archive branches and read pull requests | 528 | Stays in this fork |
-| **Total** | 134 lines removed, 126 files changed | **14,708** | |
+| This README and the rest | Also the workflows that archive branches and read pull requests | 529 | Stays in this fork |
+| **Total** | 134 lines removed, 126 files changed | **14,709** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
