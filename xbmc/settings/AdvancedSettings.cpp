@@ -206,8 +206,11 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugTextPosition = settings.GetInt("playerdebug.textposition");
   m_videoDebugHighlight = settings.GetBool("playerdebug.highlight");
   m_videoDebugHideLines = settings.GetBool("playerdebug.hidelines");
+  m_videoDebugVerdictProblems = settings.GetBool("playerdebug.verdictproblems");
   m_videoDebugBottomLines = getLines("playerdebug.bottomlines");
   m_videoDebugGraphicsSize = settings.GetInt("playerdebug.graphicssize");
+  m_videoDebugGraphicsPixels = settings.GetInt("playerdebug.graphicspixels");
+  m_videoDebugGraphicsMinutes = settings.GetInt("playerdebug.graphicsminutes");
   m_videoDebugGraphicsPosition = settings.GetInt("playerdebug.graphicsposition");
 
   // These lines are only switched in the Lines setting. The bits are its option values.
@@ -360,7 +363,10 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
                                       "playerdebug.bottomlines",
                                       "playerdebug.highlight",
                                       "playerdebug.hidelines",
+                                      "playerdebug.verdictproblems",
                                       "playerdebug.graphicssize",
+                                      "playerdebug.graphicspixels",
+                                      "playerdebug.graphicsminutes",
                                       "playerdebug.graphicsposition",
                                       "playerdebug.preset",
                                       "playerdebug.threadcount",
@@ -470,9 +476,12 @@ void CAdvancedSettings::Initialize()
   m_videoDebugTextPosition = 0;
   m_videoDebugHighlight = false;
   m_videoDebugHideLines = false;
+  m_videoDebugVerdictProblems = false;
   m_videoDebugBottomLines = 0;
   m_videoDebugGraphicsPosition = 1;
   m_videoDebugGraphicsSize = 100;
+  m_videoDebugGraphicsPixels = 1;
+  m_videoDebugGraphicsMinutes = 8;
 
   m_videoDefaultLatency = 0.0;
   m_videoDefaultHdrExtraLatency = 0.0;
