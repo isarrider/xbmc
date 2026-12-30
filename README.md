@@ -36,7 +36,7 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`47cbccaea6`](http
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 2,117 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
 | [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,615 | in #31777 |
-| [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,522 | in #31777 |
+| [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,530 | in #31777 |
 | [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 882 | in #31777 |
 | [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads, as a line and a graphic | 515 | in #31777 |
 | [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file, and a self-check of the overlay | 1,058 | in #31777 |
@@ -53,7 +53,7 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`47cbccaea6`](http
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
 | This README and the rest | Also the workflows that archive branches and read pull requests | 542 | Stays in this fork |
-| **Total** | 134 lines removed, 126 files changed | **14,722** | |
+| **Total** | 134 lines removed, 126 files changed | **14,730** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -149,7 +149,7 @@ The Frame sizes line shows `1 s max`, the highest bitrate over one second in the
 - **`Frames:`** has the average and slowest frame of the last second against the time available per frame, the render thread's CPU time, and `n over (m in 10 s)`, the frames that took too long. Where the device allows it, also the GPU time, Kodi's share of the GPU and the Mali GPU clock.
 - **`Overlay:`** is what the overlay itself adds to the frame times, split into text and each graphic.
 - **`Background:`** is what the overlay's own threads did. This costs no frames.
-- **The frame time graphic** shows the average as a line, the slowest frame of each second as a band with a red dot where it was too slow, and the GPU time in blue. Its heading, e.g. `max 74 ms` and `late 5`, is the slowest frame and the number of late frames of the time shown.
+- **The frame time graphic** shows how long Kodi worked on a frame: the average as a line, the most work of each second as a band, a red dot in a second with too much work or late frames, and the GPU time in blue. Its heading, e.g. `max 24 ms` and `late 5`, is the most work for one frame and the number of late frames of the time shown. Waiting for a free buffer isn't counted where the CPU time is known, i.e. on all systems but Windows, as it turned the graphic red although nothing came late. The `Frames:` line and the recording still have the whole time.
 
 What a device doesn't let Kodi read is left out, see [Debug probe results](#debug-probe-results).
 
@@ -207,7 +207,7 @@ What the recordings on the Fire TV Stick 4K Max with a 4K GUI have shown so far:
 | The first second after opening the overlay had frames of over 100 ms | Textures are filled in steps of about 4 ms per frame and in tiles of 480 columns |
 | 62 minutes of 4K at 24 Hz had no late frame | – |
 | Tiles of 240 columns weren't faster | Back to 480 |
-| The driver waits for a free buffer either while presenting or at the start of the next frame, so the frame times jump although the work stays the same | The Frames line also shows the CPU time |
+| The driver waits for a free buffer either while presenting or at the start of the next frame, so the frame times jump although the work stays the same | The Frames line also shows the CPU time, and the colours, `over` and the frame time graphic go by it |
 | Reading the threads and the system values took 4–5 ms | Read on the `DebugDraw` thread |
 
 #### Settings menu
@@ -288,7 +288,7 @@ From a third review and CodeRabbit's next look:
 - The Cores line can't show a wrong 0% when the overlay's thread was busy.
 - On Linux, CPU cores that come online later no longer make Kodi write past its list of cores, and they show their right number and usage. This is an older bug in Kodi, submitted as [#31790](https://github.com/xbmc/xbmc/pull/31790).
 - On Android, an add-on that reads the CPU usage while the system info window shows it can't make Kodi crash any more. This is also an older bug in Kodi, submitted as [#31814](https://github.com/xbmc/xbmc/pull/31814).
-- On Linux, Kodi doesn't crash any more when it shows the CPU usage and `/proc/stat` can't be opened, e.g. with too many files open. It keeps the last usage. This is also an older bug in Kodi, fixed in the branch [`linux-cpu-usage-no-proc-stat`](https://github.com/isarrider/xbmc/tree/linux-cpu-usage-no-proc-stat).
+- On Linux, Kodi doesn't crash any more when it shows the CPU usage and `/proc/stat` can't be opened, e.g. with too many files open. It keeps the last usage. This is also an older bug in Kodi, submitted as [#31827](https://github.com/xbmc/xbmc/pull/31827).
 
 Not done yet:
 
