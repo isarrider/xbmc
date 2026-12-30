@@ -287,7 +287,7 @@ From a third review and CodeRabbit's next look:
 - A recording's frames are handed over to the writer instead of copied.
 - The Cores line can't show a wrong 0% when the overlay's thread was busy.
 - On Linux, CPU cores that come online later no longer make Kodi write past its list of cores, and they show their right number and usage. This is an older bug in Kodi, submitted as [#31790](https://github.com/xbmc/xbmc/pull/31790).
-- On Android, an add-on that reads the CPU usage while the system info window shows it can't make Kodi crash any more. This is also an older bug in Kodi, fixed in the branch [`android-cpu-usage-lock`](https://github.com/isarrider/xbmc/tree/android-cpu-usage-lock).
+- On Android, an add-on that reads the CPU usage while the system info window shows it can't make Kodi crash any more. This is also an older bug in Kodi, submitted as [#31814](https://github.com/xbmc/xbmc/pull/31814).
 
 Not done yet:
 

@@ -10,7 +10,7 @@ on:
       numbers:
         description: Pull requests in xbmc/xbmc, separated by spaces
         required: true
-        default: '31777 31786 31790'
+        default: '31777 31786 31790 31814'
 
 permissions: {}
 
