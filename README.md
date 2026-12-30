@@ -32,13 +32,13 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`e0c9f372df`](http
 | Change | In short | Lines added | State |
 |---|---|--:|---|
 | **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Stays in this fork.** [#31777](https://github.com/xbmc/xbmc/pull/31777) was opened for its review comments |
-| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback, and shows the buffers | 2,023 | in #31777 |
+| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback, and shows the buffers | 2,022 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 2,117 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
 | [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,615 | in #31777 |
 | [System and frame times](#system-and-frame-times) | How long each frame took, clocks, memory and heat | 1,522 | in #31777 |
 | [CPU usage per core](#cpu-usage-per-core) | A line, and a graphic with the clock speeds and the memory | 882 | in #31777 |
-| [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads, as a line and a graphic | 501 | in #31777 |
+| [CPU usage per thread](#cpu-usage-per-thread) | The busiest threads, as a line and a graphic | 515 | in #31777 |
 | [Recording to a file](#recording-to-a-file) | Every frame as a row in a CSV file | 728 | in #31777 |
 | [Settings menu](#settings-menu) | Lines, layout and graphics can be chosen, lines shown as graphics are hidden | 1,460 | in #31777 |
 | [Cheaper text](#cheaper-text) | The overlay itself causes fewer slow frames | 437 | in #31777 |
@@ -53,7 +53,7 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`e0c9f372df`](http
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
 | This README and the rest | Also the workflows that archive branches and read pull requests | 513 | Stays in this fork |
-| **Total** | 136 lines removed, 124 files changed | **14,350** | |
+| **Total** | 136 lines removed, 124 files changed | **14,363** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -169,7 +169,7 @@ What a device doesn't let Kodi read is left out, see [Debug probe results](#debu
 
 The `Threads:` line has the busiest threads of the last second in percent of one core, e.g. `VideoPlayerVide x3 184%, ActiveAE 14%`. Threads with the same name are combined, and those under 1 % are left out. It works on Linux and Android, which read `/proc/self/task`. The number of threads can be set from 1 to 10.
 
-**The thread graphic** shows the three threads that were busiest over the time shown, with their usage now at the right. The next ones are below as text, up to the number that is set. 100 % is one core.
+**The thread graphic** shows the three threads that were busiest over the time shown, with their usage now at the right. The next ones are below as text, up to the number that is set. 100 % is one core. Threads with the same name are one curve, also when their number changes.
 
 #### Recording to a file
 
@@ -201,7 +201,7 @@ Settings → Services → Player debug, at the Expert level. It has the lines, p
 
 **Verdict only for problems** hides the `Verdict:` line while everything is fine. It is off by default, because otherwise "all fine" and "not checked yet" look the same.
 
-**The graphics' width** follows from two settings: pixels per second × time shown. They are pixels of the screen, so with a menu in 4K, 1 pixel and 8 minutes are 480 of 3840 pixels. The graphics are at most a third of the screen wide and show less time otherwise. The graphics size only changes the text and the height.
+**The graphics' width** follows from two settings: pixels per second × time shown. They are pixels of the screen, so with a menu in 4K, 1 pixel and 8 minutes are 480 of 3840 pixels. The graphics are at most a third of the screen wide and show less time otherwise. Their text also needs some width, 420 pixels in 4K or 210 in 1080p at the graphics size 100 %. If the time chosen needs less, they show more: with 1 pixel in 4K, the options 1, 2 and 4 minutes all show 7. More pixels per second make the short times useful. Otherwise, the graphics size only changes the text and the height.
 
 **Hide lines shown as graphics** keeps the text short:
 
