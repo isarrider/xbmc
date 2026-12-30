@@ -42,7 +42,7 @@ using namespace OVERLAY;
 namespace
 {
 //! A graphic with a plot is at least this wide for its text, for a 1080 pixel high screen
-constexpr float MIN_PLOT_WIDTH = 120.0f;
+constexpr float MIN_PLOT_WIDTH = 210.0f;
 //! And at most this share of the screen
 constexpr float MAX_GRAPHICS_WIDTH = 1.0f / 3.0f;
 //! For this long after missed refreshes, the VSync line stays
@@ -325,6 +325,9 @@ void CDebugRenderer::Dispose()
   m_verdict.Reset();
   m_syncGraph.Reset();
   m_networkGraph.Reset();
+  m_bufferGraph.Reset();
+  m_pictureGraph.Reset();
+  m_threadGraph.Reset();
   m_overlayRenderer.Flush();
   m_overlayRenderer.ResetStyle();
   m_overlayRenderer.ResetText();
@@ -401,8 +404,16 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   m_showNetworkGraph = advancedSettings->m_videoDebugNetworkGraph;
   if (m_showNetworkGraph)
     m_networkGraph.Update(info.networkState, info.cacheLevel);
+  m_showBufferGraph = advancedSettings->m_videoDebugBufferGraph;
+  if (m_showBufferGraph)
+    m_bufferGraph.Update(info);
+  m_showPictureGraph = advancedSettings->m_videoDebugPictureGraph;
+  if (m_showPictureGraph)
+    m_pictureGraph.Update(info.cadenceState, info.pictures);
+  m_showThreadGraph = advancedSettings->m_videoDebugThreadGraph;
+  m_alarm = advancedSettings->m_videoDebugAlarm;
   const bool judge = m_recording || advancedSettings->m_videoDebugHighlight ||
-                     advancedSettings->m_videoDebugHideLines ||
+                     advancedSettings->m_videoDebugHideLines || m_alarm ||
                      (advancedSettings->m_videoDebugLines & (1u << VERDICT_LINE));
   const bool timeFrames = advancedSettings->m_videoDebugFrames || m_systemGraph || judge ||
                           m_coreGraph == CDebugCoreUsage::Graph::HISTORY;
@@ -415,7 +426,7 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   {
     m_verdict.Update({info.networkState, info.cadenceState, info.decoderState, info.audioSync,
                       m_systemInfo.GetLateFrames(), m_systemInfo.GetThermalStatus(),
-                      m_systemInfo.GetFreeMemory(), m_systemInfo.GetTotalMemory()});
+                      m_systemInfo.GetFreeMemory(), m_systemInfo.GetTotalMemory(), info.playback});
     if (const std::string verdict = m_verdict.GetSummary(); !verdict.empty())
       set("verdict", "Verdict: " + verdict);
   }
@@ -436,13 +447,15 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   if (const std::string background = m_systemInfo.GetBackgroundSummary(); !background.empty())
     set("background", "Background: " + background);
 
-  if (advancedSettings->m_videoDebugThreads)
+  if (advancedSettings->m_videoDebugThreads || m_showThreadGraph)
   {
     const std::string threadUsage =
         m_threadUsage.GetSummary(advancedSettings->m_videoDebugThreadsCount);
     if (!threadUsage.empty())
       set("threads", "Threads: " + threadUsage);
   }
+  if (m_showThreadGraph)
+    m_threadGraph.Update(m_threadUsage.GetEntries(), advancedSettings->m_videoDebugThreadsCount);
 
   if (m_recording)
   {
@@ -489,12 +502,23 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   if (info.vsyncState.missed > m_missedRefreshes)
     m_lastMissed = now;
   m_missedRefreshes = info.vsyncState.missed;
+  const auto isProblem = [this](const Line& line)
+  {
+    return std::ranges::any_of(m_verdict.GetProblems(),
+                               [&line](const CDebugVerdict::Problem& problem)
+                               { return CDebugVerdict::GetLine(problem.kind) == line.name; });
+  };
   const auto hidden = [&](const Line& line)
   {
+    // Shown at first in the alarm mode, too, so it doesn't look as if nothing was opened
+    if (m_alarm)
+      return line.name == "verdict" ? m_verdict.GetProblems().empty() && !opening
+                                    : !isProblem(line);
     if (line.name == "verdict")
       return advancedSettings->m_videoDebugVerdictProblems && m_verdict.GetProblems().empty();
 
     const auto shown = [&](bool enabled, bool visible) { return enabled && (visible || opening); };
+    const bool buffers = shown(m_showBufferGraph, m_buffersVisible);
     const bool cpuGraph = shown(m_coreGraph != CDebugCoreUsage::Graph::OFF, m_coresVisible);
     // The bars don't show the temperature
     const bool heatShown =
@@ -506,11 +530,14 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
           (line.name == "frames" && shown(m_systemGraph, m_framesVisible)) ||
           (line.name == "network" && shown(m_showNetworkGraph, m_networkVisible)) ||
           (line.name == "vsync" && shown(m_showSyncGraph, m_syncVisible) &&
-           now - m_lastMissed > MISSED_TIME)))
+           now - m_lastMissed > MISSED_TIME) ||
+          // The corrections are in the A/V sync graphic
+          (line.name == "audio" && buffers && shown(m_showSyncGraph, m_syncVisible)) ||
+          ((line.name == "video" || line.name == "player") && buffers) ||
+          (line.name == "cadence" && shown(m_showPictureGraph, m_picturesVisible)) ||
+          (line.name == "threads" && shown(m_showThreadGraph, m_threadsVisible))))
       return false;
-    return std::ranges::none_of(m_verdict.GetProblems(),
-                                [&line](const CDebugVerdict::Problem& problem)
-                                { return CDebugVerdict::GetLine(problem.kind) == line.name; });
+    return !isProblem(line);
   };
 
   // The lines chosen for the other edge go there on the same side, each with an alignment of its
@@ -520,7 +547,9 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_PLAYER& info, const DEBUG_INFO_FRAMES& f
   std::vector<Line*> other;
   for (Line& line : lines)
   {
-    if (!(advancedSettings->m_videoDebugLines & (1u << line.option)) || hidden(line))
+    const bool selected = (advancedSettings->m_videoDebugLines & (1u << line.option)) ||
+                          (m_alarm && line.option == VERDICT_LINE);
+    if (!selected || hidden(line))
       continue;
     if (advancedSettings->m_videoDebugBottomLines & (1u << line.option))
       other.push_back(&line);
@@ -573,6 +602,10 @@ void CDebugRenderer::SetInfo(DEBUG_INFO_VIDEO& video, DEBUG_INFO_RENDER& render)
   m_systemGraph = false;
   m_showSyncGraph = false;
   m_showNetworkGraph = false;
+  m_showBufferGraph = false;
+  m_showPictureGraph = false;
+  m_showThreadGraph = false;
+  m_alarm = false;
 
   std::vector<std::string> lines = {video.videoSource, video.metaPrim, video.metaLight,
                                     video.shader,      video.render,   render.renderFlags,
@@ -680,7 +713,8 @@ CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view
   const auto prepare = [&](auto& graphic)
   {
     float used = 0.0f;
-    for (const CSize& above : {layout.cores, layout.frames, layout.sync})
+    for (const CSize& above : {layout.cores, layout.frames, layout.sync, layout.network,
+                               layout.buffers, layout.pictures, layout.threads})
       used += above.Height() > 0.0f ? above.Height() + layout.margin : 0.0f;
     const auto start = std::chrono::steady_clock::now();
     const CSize shown = graphic.Prepare(scale, axis, view.Height() - used - 2 * layout.margin);
@@ -692,14 +726,26 @@ CDebugRenderer::GraphicsLayout CDebugRenderer::PrepareGraphics(const CRect& view
     layout.sync = prepare(m_syncGraph);
   if (m_showNetworkGraph)
     layout.network = prepare(m_networkGraph);
+  if (m_showBufferGraph)
+    layout.buffers = prepare(m_bufferGraph);
+  if (m_showPictureGraph)
+    layout.pictures = prepare(m_pictureGraph);
+  if (m_showThreadGraph)
+    layout.threads = prepare(m_threadGraph);
   layout.redrawn = (layout.cores.Width() > 0.0f && m_coreUsage.Redrew()) ||
                    (layout.frames.Width() > 0.0f && m_systemInfo.Redrew()) ||
                    (layout.sync.Width() > 0.0f && m_syncGraph.Redrew()) ||
-                   (layout.network.Width() > 0.0f && m_networkGraph.Redrew());
+                   (layout.network.Width() > 0.0f && m_networkGraph.Redrew()) ||
+                   (layout.buffers.Width() > 0.0f && m_bufferGraph.Redrew()) ||
+                   (layout.pictures.Width() > 0.0f && m_pictureGraph.Redrew()) ||
+                   (layout.threads.Width() > 0.0f && m_threadGraph.Redrew());
   m_coresVisible = layout.cores.Width() > 0.0f;
   m_framesVisible = layout.frames.Width() > 0.0f;
   m_syncVisible = layout.sync.Width() > 0.0f;
   m_networkVisible = layout.network.Width() > 0.0f;
+  m_buffersVisible = layout.buffers.Width() > 0.0f;
+  m_picturesVisible = layout.pictures.Width() > 0.0f;
+  m_threadsVisible = layout.threads.Width() > 0.0f;
   return layout;
 }
 
@@ -707,7 +753,8 @@ void CDebugRenderer::RenderGraphics(const CRect& view, const GraphicsLayout& lay
 {
   const float margin = layout.margin;
   float height = 0.0f;
-  for (const CSize& graphic : {layout.cores, layout.frames, layout.sync, layout.network})
+  for (const CSize& graphic : {layout.cores, layout.frames, layout.sync, layout.network,
+                               layout.buffers, layout.pictures, layout.threads})
     height += graphic.Height() > 0.0f ? graphic.Height() + margin : 0.0f;
 
   float y = layout.bottom ? view.y2 - height : view.y1 + margin;
@@ -722,6 +769,9 @@ void CDebugRenderer::RenderGraphics(const CRect& view, const GraphicsLayout& lay
   render(m_systemInfo, layout.frames);
   render(m_syncGraph, layout.sync);
   render(m_networkGraph, layout.network);
+  render(m_bufferGraph, layout.buffers);
+  render(m_pictureGraph, layout.pictures);
+  render(m_threadGraph, layout.threads);
 }
 
 void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
@@ -737,8 +787,9 @@ void CDebugRenderer::Render(CRect& src, CRect& dst, CRect& view)
   m_graphRects = 0;
   m_graphBytes = 0;
   m_coresVisible = m_framesVisible = m_syncVisible = m_networkVisible = false;
+  m_buffersVisible = m_picturesVisible = m_threadsVisible = false;
   bool redrawn = false;
-  if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo())
+  if (CServiceBroker::GetWinSystem()->GetGfxContext().IsFullScreenVideo() && !m_alarm)
   {
     // When the CPU or frame time graphic is drawn again in this frame, new packets in the frame
     // size graph wait for the next frame, so both don't add up to one slow frame. The frame size

@@ -225,6 +225,10 @@ void CAdvancedSettings::LoadPlayerDebugSettings(const CSettings& settings)
   m_videoDebugSystemGraph = settings.GetBool("playerdebug.frametimegraph");
   m_videoDebugSyncGraph = settings.GetBool("playerdebug.syncgraph");
   m_videoDebugNetworkGraph = settings.GetBool("playerdebug.networkgraph");
+  m_videoDebugBufferGraph = settings.GetBool("playerdebug.buffergraph");
+  m_videoDebugPictureGraph = settings.GetBool("playerdebug.picturegraph");
+  m_videoDebugThreadGraph = settings.GetBool("playerdebug.threadgraph");
+  m_videoDebugAlarm = settings.GetBool("playerdebug.alarm");
 
   m_videoDebugGraph = settings.GetBool("playerdebug.framesizegraph");
   m_videoDebugGraphLogScale = settings.GetInt("playerdebug.framesizescale") == 0;
@@ -259,8 +263,9 @@ void CAdvancedSettings::OnSettingChanged(const std::shared_ptr<const CSetting>& 
     if (!applyingPlayerDebugPreset &&
         (settingId == SETTING_PLAYERDEBUG_LINES || settingId == "playerdebug.cpugraph" ||
          settingId == "playerdebug.frametimegraph" || settingId == "playerdebug.syncgraph" ||
-         settingId == "playerdebug.networkgraph" || settingId == "playerdebug.framesizegraph" ||
-         settingId == "playerdebug.framesizetypes"))
+         settingId == "playerdebug.networkgraph" || settingId == "playerdebug.buffergraph" ||
+         settingId == "playerdebug.picturegraph" || settingId == "playerdebug.threadgraph" ||
+         settingId == "playerdebug.framesizegraph" || settingId == "playerdebug.framesizetypes"))
     {
       // Not from here, as this setting is locked until its callbacks return. Applying a preset
       // locks the same settings the other way round, so both at once would wait for each other.
@@ -309,6 +314,9 @@ void CAdvancedSettings::ApplyPlayerDebugPreset(int preset)
   // Go with the frame times, as other causes of stutter
   settings->SetBool("playerdebug.syncgraph", values.frameTimeGraph);
   settings->SetBool("playerdebug.networkgraph", values.frameTimeGraph);
+  settings->SetBool("playerdebug.buffergraph", values.frameTimeGraph);
+  settings->SetBool("playerdebug.picturegraph", values.frameTimeGraph);
+  settings->SetBool("playerdebug.threadgraph", values.frameTimeGraph);
   settings->SetBool("playerdebug.framesizegraph", values.frameSizeGraph);
   if (values.frameSizeGraph)
     settings->SetBool("playerdebug.framesizetypes", true);
@@ -375,6 +383,10 @@ void CAdvancedSettings::Initialize(CSettingsManager& settingsMgr)
                                       "playerdebug.frametimegraph",
                                       "playerdebug.syncgraph",
                                       "playerdebug.networkgraph",
+                                      "playerdebug.buffergraph",
+                                      "playerdebug.picturegraph",
+                                      "playerdebug.threadgraph",
+                                      "playerdebug.alarm",
                                       "playerdebug.framesizegraph",
                                       "playerdebug.framesizescale",
                                       "playerdebug.framesizemode",
@@ -470,6 +482,10 @@ void CAdvancedSettings::Initialize()
   m_videoDebugSystemGraph = false;
   m_videoDebugSyncGraph = false;
   m_videoDebugNetworkGraph = false;
+  m_videoDebugBufferGraph = false;
+  m_videoDebugPictureGraph = false;
+  m_videoDebugThreadGraph = false;
+  m_videoDebugAlarm = false;
   m_videoDebugLines = ~0u;
   m_videoDebugTextSize = 100;
   m_videoDebugTextBackdrop = 0;

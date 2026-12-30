@@ -392,6 +392,8 @@ void CRenderManager::FrameMove()
     if (m_presentstep == PRESENT_READY)
       PrepareNextRender();
 
+    m_debugReady = std::min(m_debugReady, static_cast<int>(m_queued.size()));
+
     if (m_presentstep == PRESENT_FLIP)
     {
       m_presentstep = PRESENT_FRAME;
@@ -855,6 +857,10 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
           // Fed in FrameMove(), which runs on the render thread too
           info.cadence = m_debugCadence.GetSummary();
           info.cadenceState = m_debugCadence.GetState();
+          info.pictures = m_debugCadence.TakePictures();
+          info.maxReadyPictures = m_QueueSize;
+          info.readyPictures = std::min(std::exchange(m_debugReady, INT_MAX), m_QueueSize);
+          info.playback = m_debugPlayback;
 
           if (info.sourceBytes > 0)
           {
@@ -1105,6 +1111,7 @@ void CRenderManager::ResetDebugSamples()
 {
   m_debugNetwork.Reset();
   m_debugCadence.Reset();
+  m_debugReady = INT_MAX;
 }
 
 void CRenderManager::UpdateDebugMedia()
@@ -1137,7 +1144,8 @@ void CRenderManager::UpdateRecording()
 
   const std::string settings = StringUtils::Format(
       "settings: lines={:#x} graph={} scale={} mode={} height={}% frametypes={} audio={} "
-      "cpugraph={} ram={} frametimegraph={} syncgraph={} networkgraph={} threads={} cores={} "
+      "cpugraph={} ram={} frametimegraph={} syncgraph={} networkgraph={} buffergraph={} "
+      "picturegraph={} threadgraph={} alarm={} threads={} cores={} "
       "system={} "
       "frames={} "
       "textsize={}% "
@@ -1151,6 +1159,8 @@ void CRenderManager::UpdateRecording()
       advancedSettings->m_videoDebugGraphAudio.load(), advancedSettings->m_videoDebugThreadsGraph,
       advancedSettings->m_videoDebugCpuGraphMemory, advancedSettings->m_videoDebugSystemGraph,
       advancedSettings->m_videoDebugSyncGraph, advancedSettings->m_videoDebugNetworkGraph,
+      advancedSettings->m_videoDebugBufferGraph, advancedSettings->m_videoDebugPictureGraph,
+      advancedSettings->m_videoDebugThreadGraph, advancedSettings->m_videoDebugAlarm,
       advancedSettings->m_videoDebugThreads, advancedSettings->m_videoDebugThreadsCores,
       advancedSettings->m_videoDebugSystem, advancedSettings->m_videoDebugFrames,
       advancedSettings->m_videoDebugTextSize, advancedSettings->m_videoDebugTextPosition,
