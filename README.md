@@ -25,14 +25,14 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below. The Android test builds are made from this fork's `master`, which contains all of them.
 
-Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`47cbccaea6`](https://github.com/xbmc/xbmc/commit/47cbccaea6)).
+Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`bca23ed406`](https://github.com/xbmc/xbmc/commit/bca23ed406)).
 
 ### What is different from the official version
 
 | Change | In short | Lines added | State |
 |---|---|--:|---|
 | **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Stays in this fork.** [#31777](https://github.com/xbmc/xbmc/pull/31777) was opened for its review comments |
-| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback, and shows the buffers | 2,022 | in #31777 |
+| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback, and shows the buffers | 2,045 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 2,117 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
 | [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,615 | in #31777 |
@@ -53,7 +53,7 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`47cbccaea6`](http
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
 | This README and the rest | Also the workflows that archive branches and read pull requests | 542 | Stays in this fork |
-| **Total** | 134 lines removed, 126 files changed | **14,730** | |
+| **Total** | 134 lines removed, 126 files changed | **14,753** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -101,6 +101,7 @@ By default, all lines of the Player Debug Info except Renderer are shown, and th
 - **Fill level:** how full the player's queues of the video (blue) and audio (pink) are, with their seconds at the right.
 - **The heading** has the difference of the audio's and video's time stamps, and the dropped and skipped pictures since the start.
 - **`video`:** the queue, the bitrate, the frame rate, and after how many pictures the time stamps repeat (`pc`). **`audio`:** the queue, the bitrate and, if the audio is resampled, its rate. **`cache`:** the file cache in percent, MB and seconds, and how far into the file it reaches.
+- **No value twice:** the difference of the time stamps, the cache's percent and the frame rate are left out while the A/V sync, network or picture graphic shows them. The recording always has them.
 
 #### Frame size graph
 
