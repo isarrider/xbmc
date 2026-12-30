@@ -52,8 +52,8 @@ Last synced with upstream `master` on 30 Dec 2026 (xbmc/xbmc [`e0c9f372df`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflow that archives branches | 457 | Stays in this fork |
-| **Total** | 136 lines removed, 123 files changed | **14,294** | |
+| This README and the rest | Also the workflows that archive branches and read pull requests | 513 | Stays in this fork |
+| **Total** | 136 lines removed, 124 files changed | **14,350** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -313,6 +313,7 @@ Settings that hold a list were read without their lock. A remote app that change
 - **Android build** makes a signed APK for `armeabi-v7a` or `arm64-v8a` from any branch, `master` by default. The package is `org.xbmc.kodi.isarrider`, so it installs next to the official Kodi.
 - **Tag a build** marks a tested build with a tag such as `playerdebug-2026.12.27`. Without changes to its fields, it tags the last commit on `master`.
 - **Archive branches** keeps finished branches as tags and deletes them in a second run.
+- **Read pull requests** writes the public comments, reviews and checks of pull requests in xbmc/xbmc to its log, compressed and as Base64. It has no permissions and posts nothing.
 
 #### Own icon
 
