@@ -25,7 +25,7 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below. The Android test builds are made from this fork's `master`, which contains all of them.
 
-Last synced with upstream `master` on 31 Dec 2026 (xbmc/xbmc [`8ff1cc4920`](https://github.com/xbmc/xbmc/commit/8ff1cc4920)).
+Last synced with upstream `master` on 1 Jan 2027 (xbmc/xbmc [`6b0ae9fc28`](https://github.com/xbmc/xbmc/commit/6b0ae9fc28)).
 
 ### What is different from the official version
 
@@ -52,8 +52,8 @@ Last synced with upstream `master` on 31 Dec 2026 (xbmc/xbmc [`8ff1cc4920`](http
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflows that archive branches and read pull requests | 543 | Stays in this fork |
-| **Total** | 135 lines removed, 126 files changed | **14,775** | |
+| This README and the rest | Also the workflows that archive branches and read pull requests | 536 | Stays in this fork |
+| **Total** | 135 lines removed, 126 files changed | **14,768** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -288,7 +288,7 @@ From a third review and CodeRabbit's next look:
 - A recording's frames are handed over to the writer instead of copied.
 - The Cores line can't show a wrong 0% when the overlay's thread was busy.
 - On Linux, CPU cores that come online later no longer make Kodi write past its list of cores, and they show their right number and usage. This is an older bug in Kodi, submitted as [#31790](https://github.com/xbmc/xbmc/pull/31790).
-- On Android, an add-on that reads the CPU usage while the system info window shows it can't make Kodi crash any more. This is also an older bug in Kodi, submitted as [#31814](https://github.com/xbmc/xbmc/pull/31814).
+- On Android, an add-on that reads the CPU usage while the system info window shows it can't make Kodi crash any more. This is also an older bug in Kodi, fixed there since 1 January 2027 with [#31814](https://github.com/xbmc/xbmc/pull/31814).
 - On Linux, Kodi doesn't crash any more when it shows the CPU usage and `/proc/stat` can't be opened, e.g. with too many files open. It keeps the last usage. This is also an older bug in Kodi, submitted as [#31827](https://github.com/xbmc/xbmc/pull/31827).
 
 Not done yet:
