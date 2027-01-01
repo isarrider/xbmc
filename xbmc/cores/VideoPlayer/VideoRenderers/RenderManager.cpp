@@ -199,6 +199,9 @@ bool CRenderManager::Configure(const VideoPicture& picture, float fps, unsigned 
 
     std::unique_lock lock2(m_presentlock);
     m_presentstep = PRESENT_READY;
+    m_lastCheck = {};
+    m_lastPicture = std::chrono::steady_clock::now();
+    m_picturesMissing = false;
     m_presentevent.notifyAll();
   }
 
@@ -376,11 +379,14 @@ void CRenderManager::FrameMove()
     if (m_presentstep == PRESENT_READY)
       PrepareNextRender();
 
-    if (m_presentstep == PRESENT_FLIP)
+    const bool newPicture = m_presentstep == PRESENT_FLIP;
+    if (newPicture)
     {
       m_presentstep = PRESENT_FRAME;
       m_presentevent.notifyAll();
     }
+
+    CheckPictures(newPicture);
 
     // release all previous
     for (std::deque<int>::iterator it = m_discard.begin(); it != m_discard.end(); )
@@ -1095,6 +1101,32 @@ int CRenderManager::WaitForBuffer(volatile std::atomic_bool& bStop,
 
   // return buffer level
   return m_queued.size() + m_discard.size();
+}
+
+void CRenderManager::CheckPictures(bool newPicture)
+{
+  constexpr auto MAX_GAP = 3s;
+  const auto now = std::chrono::steady_clock::now();
+  const auto seconds = [now](std::chrono::steady_clock::time_point since)
+  { return std::chrono::duration<float>(now - since).count(); };
+
+  if (m_lastCheck.time_since_epoch().count() > 0 && now - m_lastCheck > MAX_GAP)
+    CLog::Log(LOGINFO, "CRenderManager: nothing was rendered for {:.1f} s", seconds(m_lastCheck));
+  m_lastCheck = now;
+
+  if (newPicture && m_picturesMissing)
+    CLog::Log(LOGINFO, "CRenderManager: new picture after {:.1f} s", seconds(m_lastPicture));
+  if (newPicture || m_dvdClock.IsPaused())
+  {
+    m_lastPicture = now;
+    m_picturesMissing = false;
+  }
+  else if (!m_picturesMissing && now - m_lastPicture > MAX_GAP)
+  {
+    CLog::Log(LOGINFO, "CRenderManager: no new picture for {:.1f} s, {} waiting, {} free",
+              seconds(m_lastPicture), m_queued.size(), m_free.size());
+    m_picturesMissing = true;
+  }
 }
 
 void CRenderManager::PrepareNextRender()
