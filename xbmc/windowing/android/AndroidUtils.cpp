@@ -271,6 +271,30 @@ void CAndroidUtils::LogDisplaySupportedHdrTypes()
             text.empty() ? " None" : text);
 }
 
+std::string CAndroidUtils::DescribeDisplay()
+{
+  CJNIWindow window = CXBMCApp::getWindow();
+  if (!window)
+    return "no window";
+  CJNIView view = window.getDecorView();
+  if (!view)
+    return "no view";
+  CJNIDisplay display = view.getDisplay();
+  if (!display)
+    return "no display";
+
+  std::string text = "unknown mode";
+  if (CJNIDisplayMode mode = display.getMode())
+    text = StringUtils::Format("{}x{} @ {:.3f} Hz", mode.getPhysicalWidth(),
+                               mode.getPhysicalHeight(), mode.getRefreshRate());
+
+  text += ", HDR formats:";
+  const std::vector<int> hdrTypes = GetDisplaySupportedHdrTypes();
+  for (const int type : hdrTypes)
+    text += " " + HdrTypeString(type);
+  return hdrTypes.empty() ? text + " none" : text;
+}
+
 CHDRCapabilities CAndroidUtils::GetDisplayHDRCapabilities()
 {
   CHDRCapabilities caps;

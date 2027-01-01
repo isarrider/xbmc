@@ -33,6 +33,8 @@ public:
 
   static std::vector<int> GetDisplaySupportedHdrTypes();
   static CHDRCapabilities GetDisplayHDRCapabilities();
+  //! \brief The display's mode and HDR formats, for the log
+  static std::string DescribeDisplay();
   static std::pair<bool, bool> GetDolbyVisionCapabilities();
 
 protected:
