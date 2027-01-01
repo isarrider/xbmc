@@ -258,6 +258,11 @@ protected:
   EPRESENTSTEP m_presentstep = PRESENT_IDLE;
   XbmcThreads::EndTime<> m_presentTimer;
   bool m_forceNext = false;
+  //! Log when no new picture is shown for some seconds of playback
+  void CheckPictures(bool newPicture);
+  std::chrono::steady_clock::time_point m_lastCheck;
+  std::chrono::steady_clock::time_point m_lastPicture;
+  bool m_picturesMissing = false;
   int m_presentsource = 0;
   int m_presentsourcePast = -1;
   XbmcThreads::ConditionVariable m_presentevent;

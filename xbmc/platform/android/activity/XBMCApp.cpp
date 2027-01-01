@@ -60,6 +60,7 @@
 #include "video/VideoInfoTag.h"
 #include "windowing/GraphicContext.h"
 #include "windowing/WinEvents.h"
+#include "windowing/android/AndroidUtils.h"
 #include "windowing/android/VideoSyncAndroid.h"
 #include "windowing/android/WinSystemAndroid.h"
 
@@ -241,7 +242,7 @@ void CXBMCApp::OnInfoEvent(const ANNOUNCEMENT::InfoEvent&)
 
 void CXBMCApp::onStart()
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("app visible");
 
   // onStart() also comes after onStop(), while Kodi's thread still runs
   if (!m_thread.joinable())
@@ -324,7 +325,7 @@ bool isDeviceInteractive()
 
 void CXBMCApp::onResume()
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("app resumed");
 
   if (g_application.IsInitialized() &&
       CServiceBroker::GetWinSystem()->GetOSScreenSaver()->IsInhibited())
@@ -375,7 +376,7 @@ void CXBMCApp::onResume()
 
 void CXBMCApp::onPause()
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("app paused");
   if (!m_hasReqVisible)
   {
     // Decide resume ownership in queue order, including pending resume requests.
@@ -411,7 +412,7 @@ void CXBMCApp::onPause()
 
 void CXBMCApp::onStop()
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("app no longer visible");
 
   if ((m_playback_state & PLAYBACK_STATE_PLAYING) && !m_hasReqVisible)
   {
@@ -472,7 +473,7 @@ void CXBMCApp::onDestroyWindow()
 
 void CXBMCApp::onGainFocus()
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("app got the focus");
   m_hasFocus = true;
   auto& components = CServiceBroker::GetAppComponents();
   const auto appPower = components.GetComponent<CApplicationPowerHandling>();
@@ -481,7 +482,7 @@ void CXBMCApp::onGainFocus()
 
 void CXBMCApp::onLostFocus()
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("app lost the focus");
   m_hasFocus = false;
 }
 
@@ -804,6 +805,14 @@ void CXBMCApp::SendMsgFromCallback(uint32_t messageId, int param1, int param2, v
   m_displayChangeEvent.Set();
   CServiceBroker::GetAppMessenger()->SendMsg(messageId, param1, param2, payload);
   --m_waitsForKodi;
+}
+
+void CXBMCApp::LogEvent(const std::string& event)
+{
+  if (CServiceBroker::IsLoggingUp())
+    CLog::Log(LOGINFO, "Android: {}", event);
+  else
+    android_printf("%s", event.c_str());
 }
 
 int CXBMCApp::android_printf(const char* format, ...)
@@ -1353,7 +1362,7 @@ void CXBMCApp::onReceive(CJNIIntent intent)
   else if (action == CJNIAudioManager::ACTION_HDMI_AUDIO_PLUG)
   {
     m_hdmiPlugged = (intent.getIntExtra(CJNIAudioManager::EXTRA_AUDIO_PLUG_STATE, 0) != 0);
-    android_printf("-- HDMI is plugged in: %s", m_hdmiPlugged ? "yes" : "no");
+    LogEvent(m_hdmiPlugged ? "HDMI audio connected" : "HDMI audio disconnected");
     if (g_application.IsInitialized())
     {
       CWinSystemBase* winSystem = CServiceBroker::GetWinSystem();
@@ -1623,7 +1632,7 @@ void CXBMCApp::onVolumeChanged(int volume)
 
 void CXBMCApp::onAudioFocusChange(int focusChange)
 {
-  android_printf("Audio Focus changed: %d", focusChange);
+  LogEvent(StringUtils::Format("audio focus changed: {}", focusChange));
   if (focusChange == CJNIAudioManager::AUDIOFOCUS_LOSS)
   {
     if ((m_playback_state & PLAYBACK_STATE_PLAYING))
@@ -1653,7 +1662,11 @@ void CXBMCApp::doFrame(int64_t frameTimeNanos)
     m_syncImpl->FrameCallback(frameTimeNanos);
 
   // Calculate the time, when next surface buffer should be rendered
-  m_frameTimeNanos.store(frameTimeNanos, std::memory_order_relaxed);
+  const int64_t lastFrameTimeNanos =
+      m_frameTimeNanos.exchange(frameTimeNanos, std::memory_order_relaxed);
+  if (lastFrameTimeNanos > 0 && frameTimeNanos - lastFrameTimeNanos > 1000000000)
+    LogEvent(
+        StringUtils::Format("no vsync for {:.1f} s", (frameTimeNanos - lastFrameTimeNanos) / 1e9));
 
   m_vsyncEvent.Set();
 }
@@ -1927,13 +1940,13 @@ bool CXBMCApp::onInputDeviceEvent(const AInputEvent* event)
 
 void CXBMCApp::onDisplayAdded(int displayId)
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("display added");
 }
 
 void CXBMCApp::onDisplayChanged(int displayId)
 {
-  // CLog may not be up yet
-  android_printf("CXBMCApp::%s: id: %d", __FUNCTION__, displayId);
+  LogEvent(StringUtils::Format("display {} changed, now {}", displayId,
+                               CAndroidUtils::DescribeDisplay()));
 
   if (!g_application.IsInitialized())
     // Display mode has been changed during app startup; we want to reset audio engine on next ACTION_HDMI_AUDIO_PLUG event
@@ -1949,7 +1962,7 @@ void CXBMCApp::onDisplayChanged(int displayId)
 
 void CXBMCApp::onDisplayRemoved(int displayId)
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("display removed");
 }
 
 void CXBMCApp::surfaceChanged(CJNISurfaceHolder holder, int format, int width, int height)
@@ -1959,7 +1972,7 @@ void CXBMCApp::surfaceChanged(CJNISurfaceHolder holder, int format, int width, i
 
 void CXBMCApp::surfaceCreated(CJNISurfaceHolder holder)
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("window created");
 
   auto window = CNativeWindow::CreateFromSurface(holder);
   if (!window)
@@ -1973,7 +1986,7 @@ void CXBMCApp::surfaceCreated(CJNISurfaceHolder holder)
 
 void CXBMCApp::surfaceDestroyed(CJNISurfaceHolder holder)
 {
-  android_printf("CXBMCApp::%s", __FUNCTION__);
+  LogEvent("window destroyed");
   // If we have exited XBMC, it no longer exists.
   auto& components = CServiceBroker::GetAppComponents();
   const auto appPower = components.GetComponent<CApplicationPowerHandling>();

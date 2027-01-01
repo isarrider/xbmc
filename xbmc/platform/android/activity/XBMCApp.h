@@ -173,6 +173,9 @@ public:
 
   bool SetBuffersGeometry(int width, int height, int format);
   static int android_printf(const char *format, ...);
+  //! \brief Log what Android told Kodi without debug logging, e.g. to find out why the screen went
+  //! black
+  static void LogEvent(const std::string& event);
 
   int GetBatteryLevel() const;
   void KeepScreenOn(bool on);
