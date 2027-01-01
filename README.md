@@ -49,11 +49,12 @@ Last synced with upstream `master` on 1 Jan 2027 (xbmc/xbmc [`6b0ae9fc28`](https
 | [Threaded VC-1 decoding](#threaded-vc-1-decoding) | VC-1 without a hardware decoder uses several cores | 1,432 | Belongs in FFmpeg, see [FFmpeg #26273](https://code.ffmpeg.org/FFmpeg/FFmpeg/pulls/26273) |
 | **Other fixes** | | | |
 | [Crash with list settings](#crash-with-list-settings) | A remote app that changes a list setting can't crash Kodi | 60 | Submitted as a PR of its own |
+| [Log for a black screen](#log-for-a-black-screen) | `kodi.log` tells what happened to the display, without debug logging | 95 | Fork only |
 | **Fork** | | | |
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
-| This README and the rest | Also the workflows that archive branches and read pull requests | 536 | Stays in this fork |
-| **Total** | 135 lines removed, 126 files changed | **14,768** | |
+| This README and the rest | Also the workflows that archive branches and read pull requests | 553 | Stays in this fork |
+| **Total** | 151 lines removed, 130 files changed | **14,880** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -325,6 +326,22 @@ Kodi's FFmpeg 9.1 gets frame threading for VC-1 and WMV3, as two patches on top 
 #### Crash with list settings
 
 Settings that hold a list were read without their lock. A remote app that changed one over JSON-RPC while Kodi read it could crash Kodi. Readers now get a copy taken under the lock, and resetting such a setting no longer holds the lock while Kodi reacts to the change. Branch: [`settings-list-thread-safe`](https://github.com/isarrider/xbmc/tree/settings-list-thread-safe).
+
+#### Log for a black screen
+
+Once, everything went black during a film on the Fire TV, also the overlay, and came back when the film was stopped. `kodi.log` had nothing about it, as Kodi writes most of what Android tells it only with debug logging. These lines are now always there:
+
+| Line | Meaning |
+|---|---|
+| `Android: display 0 changed, now 3840x2160 @ 23.976 Hz, HDR formats: HDR10 HLG` | The refresh rate or the connected display changed. The formats are those the display supports, not the one in use |
+| `Android: HDMI audio connected` / `disconnected` | The HDMI connection came or went. Not reported by TVs that run Android themselves |
+| `Android: no vsync for 2.5 s` | Android gave no display signal to Kodi for that long |
+| `Android: app paused`, `no longer visible`, `lost the focus`, `window destroyed` | Something else was in front of Kodi, and the opposite when it came back |
+| `CRenderManager: no new picture for 3.0 s, 0 waiting, 4 free` | The film stood still although it wasn't paused. With `0 waiting`, the decoder delivered nothing. `new picture after 7.2 s` follows when it goes on |
+| `CRenderManager: nothing was rendered for 5.1 s` | Kodi itself stood still |
+
+- If none of them is there, Kodi and Android went on as usual, and the picture was lost after them: in the device's output, on the cable or in the TV.
+- Branch: [`android-display-log`](https://github.com/isarrider/xbmc/tree/android-display-log).
 
 #### Android test builds
 
