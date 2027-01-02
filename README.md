@@ -25,7 +25,7 @@
 
 This is [isarrider/xbmc](https://github.com/isarrider/xbmc), a fork of [xbmc/xbmc](https://github.com/xbmc/xbmc). It follows upstream `master` and adds the changes below. The Android test builds are made from this fork's `master`, which contains all of them.
 
-Last synced with upstream `master` on 1 Jan 2027 (xbmc/xbmc [`60d0381eab`](https://github.com/xbmc/xbmc/commit/60d0381eab)).
+Last synced with upstream `master` on 2 Jan 2027 (xbmc/xbmc [`a29aebe86e`](https://github.com/xbmc/xbmc/commit/a29aebe86e)).
 
 ### What is different from the official version
 
