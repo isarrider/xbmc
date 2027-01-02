@@ -32,7 +32,7 @@ Last synced with upstream `master` on 1 Jan 2027 (xbmc/xbmc [`60d0381eab`](https
 | Change | In short | Lines added | State |
 |---|---|--:|---|
 | **Player Debug Info** | **Everything about playback on one screen**, branch [`player-debug`](https://github.com/isarrider/xbmc/tree/player-debug) | | **Stays in this fork.** [#31777](https://github.com/xbmc/xbmc/pull/31777) was opened for its review comments |
-| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback, and shows the buffers | 2,066 | in #31777 |
+| [Verdict, audio output and network graphic](#verdict-audio-output-and-network-graphic) | Says in one line what is wrong with playback, and shows the buffers | 2,085 | in #31777 |
 | [Frame size graph](#frame-size-graph) | Size of every video frame, with the bitrate | 2,117 | in #31777 |
 | [Strongest second](#strongest-second) | Marks the highest bitrate in the graph | 127 | in #31777 |
 | [Network, cadence, decoder and HDR](#network-cadence-decoder-and-hdr) | More lines, an A/V sync graphic and events in the graphs | 1,615 | in #31777 |
@@ -54,7 +54,7 @@ Last synced with upstream `master` on 1 Jan 2027 (xbmc/xbmc [`60d0381eab`](https
 | [Android test builds](#android-test-builds) | Builds and tags APKs on GitHub | 286 | Stays in this fork |
 | [Own icon](#own-icon) | Tells the test builds apart from the official Kodi | 14 | Stays in this fork |
 | This README and the rest | Also the workflows that archive branches and read pull requests | 553 | Stays in this fork |
-| **Total** | 151 lines removed, 130 files changed | **14,880** | |
+| **Total** | 151 lines removed, 130 files changed | **14,899** | |
 
 `Lines added` counts code, comments and empty lines. Lines that serve several changes are counted once: all settings and texts with the settings menu, and the drawing thread and the canvas with the frame size graph.
 
@@ -86,23 +86,23 @@ By default, all lines of the Player Debug Info except Renderer are shown, and th
 - Decoded: `PCM 5.1 float, 48 kHz · from ff-eac3, 6 channels · delay 210 ms`, also with `resampled from` or `encoded to AC-3`
 - The delay is the time until audio handed over now is heard.
 
-**The network graphic** shows the last minutes of the file cache:
+**The network graphic** shows how fast the file was delivered over the last minutes:
 
-- The blue area is how full the cache is. Playback stops when it is used up.
-- The curve is the speed of the source: green from twice the file's average bitrate, orange below that, red below the average (the dashed line). It falls before the area does.
-- The heading has how full the cache is, e.g. `Cache 99%  71.69 MB`. At the right, e.g. `19 of 85 Mb/s`, is the file's average and the speed the source can deliver. It isn't the current traffic, because Kodi only reads in short bursts while the cache is full.
+- The curve is the speed of the source: green from twice the file's average bitrate, orange below that, red below the average (the dashed line). It falls before the cache does.
+- At the right of the heading, e.g. `19 of 85 Mb/s`, is the file's average and the speed the source can deliver. It isn't the current traffic, because Kodi only reads in short bursts while the cache is full.
 - HTTP, WebDAV and FTP servers keep sending while Kodi pauses, so their speed is only measured once Kodi waits for data again. Until then the last value stays, and after a minute the average since the file was opened.
 - The bar shows how many times faster the source is than the file needs, e.g. `x3.4`. It is full at 4 times and has the colours of the curve.
 - The dot with a number marks the slowest second of the time shown, in Mb/s.
+- Without the buffer graphic, it also shows how full the cache is: as a blue area, and in the heading, e.g. `Cache 99%  71.69 MB`.
 - It is only shown for files read through the cache.
 
 **The buffer graphic** shows what runs dry before playback stutters. It has all values of the lines `Audio:`, `Video:` and `Player:`:
 
 - **Ready pictures:** the fewest decoded pictures that waited for their time in each second. Orange is one, red is none, then the next picture comes too late.
-- **Fill level:** how full the player's queues of the video (blue) and audio (pink) are, with their seconds at the right.
+- **Fill level:** how full the player's queues of the video (blue) and audio (pink) and the file cache (orange) are, with their seconds at the right. The cache runs dry first, then the queues, then playback stops.
 - **The heading** has the difference of the audio's and video's time stamps, and the dropped and skipped pictures since the start.
-- **`video`:** the queue, the bitrate, the frame rate, and after how many pictures the time stamps repeat (`pc`). **`audio`:** the queue, the bitrate and, if the audio is resampled, its rate. **`cache`:** the file cache in percent, MB and seconds, and how far into the file it reaches.
-- **No value twice:** the cache's percent and MB, and the frame rate are left out while the network or picture graphic shows them. `a/v` always stays: it compares the time stamps of audio and video, while the `A/V` of the sync graphic is how far the audio is off the player's clock. The recording always has them.
+- **`video`:** the queue, the bitrate, the frame rate, and after how many pictures the time stamps repeat (`pc`). **`audio`:** the queue, the bitrate and, if the audio is resampled, its rate. **`cache`:** how full the file cache is in percent and MB, and how far into the file it reaches.
+- **No value twice:** the cache is only in this graphic while both are on, and the frame rate is left out while the picture graphic shows it. `a/v` always stays: it compares the time stamps of audio and video, while the `A/V` of the sync graphic is how far the audio is off the player's clock. The recording always has them.
 
 #### Frame size graph
 
